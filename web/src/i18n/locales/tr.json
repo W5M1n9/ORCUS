@@ -3001,5 +3001,14 @@
   "Traffic IDs": "Trafik kimlikleri",
   "Fact IDs": "Olgu kimlikleri",
   "View the full value in Raw.": "Değerin tamamını ham görünümde inceleyin.",
-  "PoE L{level}": "PoE düzeyi {level}"
+  "PoE L{level}": "PoE düzeyi {level}",
+  "My profile": "Profilim",
+  "Change the picture and the name shown in the console.": "Konsolda gösterilen resmi ve adı değiştirin.",
+  "Picture updated": "Resim güncellendi",
+  "Profile updated": "Profil güncellendi",
+  "Change picture": "Resmi değiştir",
+  "Remove picture": "Resmi kaldır",
+  "Display name": "Görünen ad",
+  "Shown instead of your username. Leave it empty to show the username.": "Kullanıcı adınız yerine gösterilir. Kullanıcı adını göstermek için boş bırakın.",
+  "The file is not a readable image": "Dosya okunabilir bir resim değil"
 }

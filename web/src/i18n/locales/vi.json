@@ -3001,5 +3001,14 @@
   "Traffic IDs": "ID lưu lượng",
   "Fact IDs": "ID dữ kiện",
   "View the full value in Raw.": "Xem giá trị đầy đủ ở chế độ thô.",
-  "PoE L{level}": "PoE cấp {level}"
+  "PoE L{level}": "PoE cấp {level}",
+  "My profile": "Hồ sơ của tôi",
+  "Change the picture and the name shown in the console.": "Đổi ảnh và tên hiển thị trong bảng điều khiển.",
+  "Picture updated": "Đã cập nhật ảnh",
+  "Profile updated": "Đã cập nhật hồ sơ",
+  "Change picture": "Đổi ảnh",
+  "Remove picture": "Xóa ảnh",
+  "Display name": "Tên hiển thị",
+  "Shown instead of your username. Leave it empty to show the username.": "Hiển thị thay cho tên người dùng. Để trống để hiển thị tên người dùng.",
+  "The file is not a readable image": "Tệp không phải là ảnh có thể đọc được"
 }

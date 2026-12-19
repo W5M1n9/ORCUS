@@ -121,6 +121,43 @@ func (m *memSessions) userByID(id int64) *db.User {
 	return nil
 }
 
+func (m *memSessions) GetUserByID(id int64) (*db.User, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return nil, m.err
+	}
+	if u := m.userByID(id); u != nil {
+		c := *u
+		return &c, nil
+	}
+	return nil, nil
+}
+
+// setProfile writes one profile field of the user id. The API handlers have
+// validated the value already, as *db.DB's own methods do.
+func (m *memSessions) setProfile(id int64, set func(u *db.User)) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return false, m.err
+	}
+	u := m.userByID(id)
+	if u == nil {
+		return false, nil
+	}
+	set(u)
+	return true, nil
+}
+
+func (m *memSessions) SetUserDisplayName(id int64, name string) (bool, error) {
+	return m.setProfile(id, func(u *db.User) { u.DisplayName = name })
+}
+
+func (m *memSessions) SetUserAvatar(id int64, avatar string) (bool, error) {
+	return m.setProfile(id, func(u *db.User) { u.Avatar = avatar })
+}
+
 func (m *memSessions) CreateSession(id string, userID int64, exp time.Time, ua, ip string) (*db.UserSession, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

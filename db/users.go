@@ -41,9 +41,11 @@ var (
 // functions apply them first so a caller gets ErrUserInvalid or a cut value
 // instead of a constraint error.
 const (
-	UsernameMaxChars    = 128 // users_username_limits
-	SessionUserAgentMax = 512 // bytes, user_sessions_user_agent_len
-	SessionClientIPMax  = 64  // bytes, user_sessions_client_ip_len
+	UsernameMaxChars    = 128    // users_username_limits
+	DisplayNameMaxChars = 64     // users_display_name_len
+	AvatarMaxChars      = 700000 // users_avatar_len; a data URL, so base64 of the image
+	SessionUserAgentMax = 512    // bytes, user_sessions_user_agent_len
+	SessionClientIPMax  = 64     // bytes, user_sessions_client_ip_len
 )
 
 // validUsername checks a trimmed username against users_username_nonblank and
@@ -63,6 +65,21 @@ func validUsername(username string) error {
 	return nil
 }
 
+// ValidDisplayName checks a display name, the optional nickname shown instead
+// of the username, against users_display_name_len and returns it trimmed.
+// Unlike the username it may be empty. Exported so the API can check a name
+// before the store write (server/profile.go).
+func ValidDisplayName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if utf8.RuneCountInString(name) > DisplayNameMaxChars {
+		return "", fmt.Errorf("%w: display name is longer than %d characters", ErrUserInvalid, DisplayNameMaxChars)
+	}
+	if !utf8.ValidString(name) || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		return "", fmt.Errorf("%w: display name contains a control character", ErrUserInvalid)
+	}
+	return name, nil
+}
+
 // cutUTF8 returns s cut to at most max bytes, on a character boundary, as
 // valid UTF-8.
 func cutUTF8(s string, max int) string {
@@ -78,11 +95,14 @@ func cutUTF8(s string, max int) string {
 }
 
 // User is one row of users. PasswordHash is "" when the user has no local
-// password (an SSO-only account).
+// password (an SSO-only account). DisplayName is the optional nickname shown
+// instead of the username ("" = show the username); Avatar is the profile
+// image as a data URL ("" = no image).
 type User struct {
 	ID           int64      `json:"id"`
 	Username     string     `json:"username"`
 	DisplayName  string     `json:"display_name"`
+	Avatar       string     `json:"avatar"`
 	Email        *string    `json:"email,omitempty"`
 	PasswordHash string     `json:"-"`
 	Source       string     `json:"source"`
@@ -104,11 +124,11 @@ type NewUser struct {
 	Source       string
 }
 
-const userCols = `id, username, display_name, email, COALESCE(password_hash, ''), source, is_break_glass, disabled_at, created_at, updated_at, last_login_at`
+const userCols = `id, username, display_name, avatar, email, COALESCE(password_hash, ''), source, is_break_glass, disabled_at, created_at, updated_at, last_login_at`
 
 func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	var u User
-	if err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.Email, &u.PasswordHash, &u.Source,
+	if err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.Avatar, &u.Email, &u.PasswordHash, &u.Source,
 		&u.IsBreakGlass, &u.DisabledAt, &u.CreatedAt, &u.UpdatedAt, &u.LastLoginAt); err != nil {
 		return nil, err
 	}
@@ -137,11 +157,16 @@ func userCheckViolation(err error, constraint string) bool {
 // CreateUser inserts a user. The username is trimmed and must not be empty,
 // longer than UsernameMaxChars characters or hold a control character
 // (ErrUserInvalid); a username that differs from an existing one only in
-// letter case is refused with ErrUsernameTaken. Only a local user may have a
-// password (ErrUserInvalid otherwise).
+// letter case is refused with ErrUsernameTaken. The display name is checked
+// as by SetUserDisplayName. Only a local user may have a password
+// (ErrUserInvalid otherwise).
 func (d *DB) CreateUser(n NewUser) (*User, error) {
 	username := strings.TrimSpace(n.Username)
 	if err := validUsername(username); err != nil {
+		return nil, err
+	}
+	displayName, err := ValidDisplayName(n.DisplayName)
+	if err != nil {
 		return nil, err
 	}
 	source := n.Source
@@ -153,7 +178,7 @@ func (d *DB) CreateUser(n NewUser) (*User, error) {
 	}
 	u, err := scanUser(d.QueryRow(`INSERT INTO users (username, display_name, email, password_hash, source)
 VALUES ($1, $2, $3, NULLIF($4, ''), $5)
-RETURNING `+userCols, username, n.DisplayName, n.Email, n.PasswordHash, source))
+RETURNING `+userCols, username, displayName, n.Email, n.PasswordHash, source))
 	if userUniqueViolation(err, "uq_users_username_lower") {
 		return nil, ErrUsernameTaken
 	}
@@ -182,6 +207,39 @@ func (d *DB) SetUserPassword(id int64, hash string) (ok bool, err error) {
 	if userCheckViolation(err, "users_password_local_only") {
 		return false, fmt.Errorf("%w: only a local user can have a password", ErrUserInvalid)
 	}
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// SetUserDisplayName stores the nickname shown instead of the username; an
+// empty one shows the username again. The name is trimmed and must pass
+// ValidDisplayName (ErrUserInvalid). ok is false when the user does not
+// exist.
+func (d *DB) SetUserDisplayName(id int64, name string) (ok bool, err error) {
+	name, err = ValidDisplayName(name)
+	if err != nil {
+		return false, err
+	}
+	res, err := d.Exec(`UPDATE users SET display_name=$2, updated_at=now() WHERE id=$1`, id, name)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// SetUserAvatar stores the profile image as a data URL; "" removes it. The
+// caller checks that the value is an image of an allowed type
+// (server.uploadAvatar); the store keeps it within users_avatar_len
+// (ErrUserInvalid). ok is false when the user does not exist.
+func (d *DB) SetUserAvatar(id int64, avatar string) (ok bool, err error) {
+	if utf8.RuneCountInString(avatar) > AvatarMaxChars {
+		return false, fmt.Errorf("%w: avatar is longer than %d characters", ErrUserInvalid, AvatarMaxChars)
+	}
+	res, err := d.Exec(`UPDATE users SET avatar=$2, updated_at=now() WHERE id=$1`, id, avatar)
 	if err != nil {
 		return false, err
 	}

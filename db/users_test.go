@@ -2,6 +2,7 @@ package db
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -110,8 +111,8 @@ func TestUsersMigrationUpgradeKeepsPasswordInSetting(t *testing.T) {
 	}
 }
 
-// Every CHECK constraint on the 0029 tables has a name a later migration can
-// use.
+// Every CHECK constraint on the user tables (0029, 0043) has a name a later
+// migration can use.
 func TestUsersMigrationNamesChecks(t *testing.T) {
 	_, d := openScratch(t, "users_checks")
 	rows, err := d.Query(`SELECT conname FROM pg_constraint
@@ -132,7 +133,8 @@ WHERE contype='c' AND conrelid IN ('users'::regclass, 'user_identities'::regclas
 	want := []string{
 		"user_identities_provider_nonblank", "user_identities_subject_nonblank",
 		"user_sessions_client_ip_len", "user_sessions_id_nonblank", "user_sessions_user_agent_len",
-		"users_break_glass_local", "users_password_local_only", "users_source_valid",
+		"users_avatar_len", "users_break_glass_local", "users_display_name_len",
+		"users_password_local_only", "users_source_valid",
 		"users_username_limits", "users_username_nonblank",
 	}
 	if !slices.Equal(names, want) {
@@ -233,6 +235,74 @@ func TestUsersStore(t *testing.T) {
 		}
 		if ok, err := d.SetUserPassword(-1, "h"); ok || err != nil {
 			t.Fatalf("SetUserPassword(missing) = %v, %v", ok, err)
+		}
+	})
+
+	t.Run("profile", func(t *testing.T) {
+		if ok, err := d.SetUserDisplayName(alice.ID, "  Alice in Wonderland  "); !ok || err != nil {
+			t.Fatalf("SetUserDisplayName = %v, %v", ok, err)
+		}
+		if u, _ := d.GetUserByID(alice.ID); u.DisplayName != "Alice in Wonderland" {
+			t.Fatalf("display_name = %q, want the trimmed name", u.DisplayName)
+		}
+		// A blank name is stored as "": the username is shown again.
+		if ok, err := d.SetUserDisplayName(alice.ID, "   "); !ok || err != nil {
+			t.Fatalf("SetUserDisplayName(blank) = %v, %v", ok, err)
+		}
+		if u, _ := d.GetUserByID(alice.ID); u.DisplayName != "" {
+			t.Fatalf("display_name after clearing = %q", u.DisplayName)
+		}
+		if ok, err := d.SetUserDisplayName(-1, "x"); ok || err != nil {
+			t.Fatalf("SetUserDisplayName(missing) = %v, %v", ok, err)
+		}
+		// DisplayNameMaxChars characters, more than that many bytes.
+		long := strings.Repeat("é", DisplayNameMaxChars)
+		if name, err := ValidDisplayName(" " + long + " "); err != nil || name != long {
+			t.Errorf("ValidDisplayName(%d characters) = %q, %v", DisplayNameMaxChars, name, err)
+		}
+		for i, name := range []string{long + "é", "tab\tname", "nul\x00name", "del\x7fname", "c1\u0085name"} {
+			if _, err := ValidDisplayName(name); !errors.Is(err, ErrUserInvalid) {
+				t.Errorf("ValidDisplayName(%q) err = %v, want ErrUserInvalid", name, err)
+			}
+			if ok, err := d.SetUserDisplayName(alice.ID, name); ok || !errors.Is(err, ErrUserInvalid) {
+				t.Errorf("SetUserDisplayName(%q) = %v, %v; want ErrUserInvalid", name, ok, err)
+			}
+			if _, err := d.CreateUser(NewUser{Username: fmt.Sprintf("bad-name-%d", i), DisplayName: name}); !errors.Is(err, ErrUserInvalid) {
+				t.Errorf("CreateUser(display name %q) err = %v, want ErrUserInvalid", name, err)
+			}
+			if u, _ := d.GetUserByID(alice.ID); u.DisplayName != "" {
+				t.Fatalf("a refused name was stored: %q", u.DisplayName)
+			}
+		}
+		// The constraint holds without the Go check too.
+		for _, name := range []string{long + "é", "tab\tname"} {
+			if _, err := d.Exec(`UPDATE users SET display_name=$2 WHERE id=$1`, alice.ID, name); !userCheckViolation(err, "users_display_name_len") {
+				t.Errorf("raw display name %q err = %v, want users_display_name_len", name, err)
+			}
+		}
+
+		const avatar = "data:image/png;base64,iVBORw0KGgo="
+		if ok, err := d.SetUserAvatar(alice.ID, avatar); !ok || err != nil {
+			t.Fatalf("SetUserAvatar = %v, %v", ok, err)
+		}
+		if u, _ := d.GetUserByID(alice.ID); u.Avatar != avatar {
+			t.Fatalf("avatar = %q, want %q", u.Avatar, avatar)
+		}
+		if ok, err := d.SetUserAvatar(alice.ID, ""); !ok || err != nil {
+			t.Fatalf(`SetUserAvatar("") = %v, %v`, ok, err)
+		}
+		if u, _ := d.GetUserByID(alice.ID); u.Avatar != "" {
+			t.Fatalf("avatar after removing = %q", u.Avatar)
+		}
+		tooLong := strings.Repeat("a", AvatarMaxChars+1)
+		if ok, err := d.SetUserAvatar(alice.ID, tooLong); ok || !errors.Is(err, ErrUserInvalid) {
+			t.Errorf("SetUserAvatar(too long) = %v, %v; want ErrUserInvalid", ok, err)
+		}
+		if _, err := d.Exec(`UPDATE users SET avatar=$2 WHERE id=$1`, alice.ID, tooLong); !userCheckViolation(err, "users_avatar_len") {
+			t.Errorf("raw oversized avatar err = %v, want users_avatar_len", err)
+		}
+		if ok, err := d.SetUserAvatar(-1, avatar); ok || err != nil {
+			t.Fatalf("SetUserAvatar(missing) = %v, %v", ok, err)
 		}
 	})
 

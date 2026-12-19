@@ -3001,5 +3001,14 @@
   "Fact IDs": "ID fakta",
   "View the full value in Raw.": "Lihat nilai lengkap dalam tampilan mentah.",
   "PoE L{level}": "PoE L{level}",
-  "This shared browser is running headless. Interactive logins that need a real browser (MFA, SSO, WebAuthn, anti-automation checks) may fail. Start ARTEX with -shared-browser-headed (env ARTEX_BROWSER_HEADED=true) and a DISPLAY/X server to use headed mode.": "Browser bersama ini berjalan dalam mode headless. Login interaktif yang memerlukan browser nyata (MFA, SSO, WebAuthn, pemeriksaan anti-otomatisasi) dapat gagal. Mulai ARTEX dengan -shared-browser-headed (env ARTEX_BROWSER_HEADED=true) dan server DISPLAY/X untuk memakai mode headed."
+  "This shared browser is running headless. Interactive logins that need a real browser (MFA, SSO, WebAuthn, anti-automation checks) may fail. Start ARTEX with -shared-browser-headed (env ARTEX_BROWSER_HEADED=true) and a DISPLAY/X server to use headed mode.": "Browser bersama ini berjalan dalam mode headless. Login interaktif yang memerlukan browser nyata (MFA, SSO, WebAuthn, pemeriksaan anti-otomatisasi) dapat gagal. Mulai ARTEX dengan -shared-browser-headed (env ARTEX_BROWSER_HEADED=true) dan server DISPLAY/X untuk memakai mode headed.",
+  "My profile": "Profil saya",
+  "Change the picture and the name shown in the console.": "Ubah gambar dan nama yang ditampilkan di konsol.",
+  "Picture updated": "Gambar diperbarui",
+  "Profile updated": "Profil diperbarui",
+  "Change picture": "Ubah gambar",
+  "Remove picture": "Hapus gambar",
+  "Display name": "Nama tampilan",
+  "Shown instead of your username. Leave it empty to show the username.": "Ditampilkan sebagai pengganti nama pengguna. Biarkan kosong untuk menampilkan nama pengguna.",
+  "The file is not a readable image": "File bukan gambar yang dapat dibaca"
 }

@@ -367,10 +367,14 @@ func legacyTokenOK(c *sessionClaims) bool {
 // first-time setup sets its password, and /api/auth/status reports on it.
 const artexUsername = "ARTEX"
 
-// sessionStore is the part of *db.DB that backs session tokens. A field on
-// Server so tests can run login without PostgreSQL.
+// sessionStore is the part of *db.DB that backs session tokens and the
+// profile of the signed-in user (server/profile.go). A field on Server so
+// tests can run login without PostgreSQL.
 type sessionStore interface {
 	GetUserByUsername(username string) (*db.User, error)
+	GetUserByID(id int64) (*db.User, error)
+	SetUserDisplayName(id int64, name string) (bool, error)
+	SetUserAvatar(id int64, avatar string) (bool, error)
 	CreateSession(id string, userID int64, expiresAt time.Time, userAgent, clientIP string) (*db.UserSession, error)
 	GetSession(id string) (*db.UserSession, error)
 	TouchSession(id string) (bool, error)

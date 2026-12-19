@@ -149,7 +149,7 @@ func meBody(t *testing.T, w *httptest.ResponseRecorder) meResponse {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
-	if want := []string{"auth_method", "expires_at", "id", "issued_at", "username"}; !slices.Equal(keys, want) {
+	if want := []string{"auth_method", "avatar", "display_name", "expires_at", "id", "issued_at", "username"}; !slices.Equal(keys, want) {
 		t.Errorf("fields = %v, want %v", keys, want)
 	}
 	var out meResponse

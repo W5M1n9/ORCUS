@@ -3001,5 +3001,14 @@
   "Traffic IDs": "ID de tráfico",
   "Fact IDs": "ID de hechos",
   "View the full value in Raw.": "Consulta el valor completo en la vista sin formato.",
-  "PoE L{level}": "PoE N{level}"
+  "PoE L{level}": "PoE N{level}",
+  "My profile": "Mi perfil",
+  "Change the picture and the name shown in the console.": "Cambia la imagen y el nombre que se muestran en la consola.",
+  "Picture updated": "Imagen actualizada",
+  "Profile updated": "Perfil actualizado",
+  "Change picture": "Cambiar imagen",
+  "Remove picture": "Quitar imagen",
+  "Display name": "Nombre visible",
+  "Shown instead of your username. Leave it empty to show the username.": "Se muestra en lugar del nombre de usuario. Déjelo vacío para mostrar el nombre de usuario.",
+  "The file is not a readable image": "El archivo no es una imagen legible"
 }

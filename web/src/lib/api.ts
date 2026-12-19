@@ -383,6 +383,35 @@ export type TaskJepaView = {
   surprises: TaskJepaSurprise[];
 };
 
+// Signed-in user as GET /api/me returns it (server/principal.go): the user of
+// the session and their profile. issued_at / expires_at are RFC 3339 times.
+export type MeResponse = {
+  id: number;
+  username: string;
+  display_name: string;
+  avatar: string;
+  auth_method: "password" | "legacy_token";
+  issued_at: string;
+  expires_at: string;
+};
+
+// The editable profile. "" display_name shows the username; avatar is a data
+// URL, "" for no picture.
+export type UserProfile = {
+  display_name: string;
+  avatar: string;
+};
+
+// blobDataURL reads a blob as a data URL, the form the avatar is stored in.
+function blobDataURL(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error("could not read the file"));
+    reader.readAsDataURL(blob);
+  });
+}
+
 export const api = {
   previewLLMPolicy: (input: LLMPolicyInput) => post<LLMCachePolicy>("/llm/policy", input),
   // Backend application version (injected via ldflags at release, default "dev").
@@ -419,6 +448,22 @@ export const api = {
     post<{ token: string }>("/auth/init", { password, setup_token: setupToken }),
   changePassword: (oldPassword: string, newPassword: string) =>
     post<{ ok: boolean }>("/auth/change-password", { old_password: oldPassword, new_password: newPassword }),
+  me: () => get<MeResponse>("/me"),
+  updateProfile: (displayName: string) => patch<UserProfile>("/me/profile", { display_name: displayName }),
+  // uploadAvatar sends the picture as multipart field "file" (PNG, JPEG, GIF or WebP,
+  // at most 512 KiB; the profile dialog shrinks it first). The server stores it as a
+  // data URL and answers with the profile; its error text is shown as is.
+  uploadAvatar: async (file: Blob): Promise<UserProfile> => {
+    // The mock has no multipart: the picture goes in as the data URL it is stored as.
+    if (MOCK) return post<UserProfile>("/me/avatar", { data_url: await blobDataURL(file) });
+    const fd = new FormData();
+    fd.append("file", file);
+    const r = await apiFetch("/me/avatar", { method: "POST", body: fd });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body?.error || t("Upload failed ({status})", { status: r.status }));
+    return body;
+  },
+  removeAvatar: () => del<UserProfile>("/me/avatar"),
 
   // ---- tasks ----
   tasks: (companyId: number | null = null) =>

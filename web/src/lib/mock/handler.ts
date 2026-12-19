@@ -44,6 +44,8 @@ const mockInterceptHistory = structuredClone(D.interceptHistory);
 const mockInterceptPending = structuredClone(D.interceptPending);
 const mockInterceptDetails = structuredClone(D.interceptDetails);
 const mockTasks = structuredClone(D.tasks);
+// The signed-in user's profile; the demo keeps changes to it in memory.
+const mockProfile = { display_name: "", avatar: "" };
 
 export function getMockTargetGatePosture(
   tasks: readonly (Pick<Task, "status" | "target_gate" | "turbo"> & { target_gate_opt_out?: boolean })[],
@@ -1100,6 +1102,30 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/auth/status") return { initialized: true };
   if (path === "/auth/login" || path === "/auth/init") return { token: "mock-demo" };
   if (path === "/auth/change-password") return { ok: true };
+  // The picture arrives as the data URL the real backend would store.
+  if (path === "/me" && m === "GET") {
+    const now = Date.now();
+    return {
+      id: 1,
+      username: "ARTEX",
+      ...mockProfile,
+      auth_method: "password",
+      issued_at: new Date(now).toISOString(),
+      expires_at: new Date(now + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    };
+  }
+  if (path === "/me/profile" && m === "PATCH") {
+    mockProfile.display_name = String(b.display_name ?? "").trim();
+    return { ...mockProfile };
+  }
+  if (path === "/me/avatar" && m === "POST") {
+    mockProfile.avatar = typeof b.data_url === "string" ? b.data_url : "";
+    return { ...mockProfile };
+  }
+  if (path === "/me/avatar" && m === "DELETE") {
+    mockProfile.avatar = "";
+    return { ...mockProfile };
+  }
   if (path === "/target-gate/posture" && m === "GET") return getMockTargetGatePosture(mockTasks);
 
   // ── task cold archives ──

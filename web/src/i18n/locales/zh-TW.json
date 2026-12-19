@@ -3001,5 +3001,14 @@
   "Traffic IDs": "流量 ID",
   "Fact IDs": "事實 ID",
   "View the full value in Raw.": "切換至原始檢視以查看完整內容。",
-  "PoE L{level}": "PoE 等級 {level}"
+  "PoE L{level}": "PoE 等級 {level}",
+  "My profile": "個人資料",
+  "Change the picture and the name shown in the console.": "變更在主控台中顯示的頭像和名稱。",
+  "Picture updated": "頭像已更新",
+  "Profile updated": "個人資料已更新",
+  "Change picture": "變更頭像",
+  "Remove picture": "移除頭像",
+  "Display name": "暱稱",
+  "Shown instead of your username. Leave it empty to show the username.": "顯示在使用者名稱的位置。留空則顯示使用者名稱。",
+  "The file is not a readable image": "該檔案不是可讀取的圖片"
 }

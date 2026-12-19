@@ -4,6 +4,9 @@ const COOKIE_MAX_AGE = 7 * 24 * 60 * 60; // 7 days (seconds)
 export interface CurrentUser {
   id: string;
   name: string;
+  // displayName is the nickname set in the profile ("" = none). name is it, or
+  // the username while it is empty.
+  displayName: string;
   username: string;
   email: string;
   avatar: string;
@@ -58,7 +61,7 @@ export const auth = {
       // base64url → base64
       const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
       const username: string = payload.sub ?? "ARTEX";
-      return { id: "1", name: username, username, email: "", avatar: "", role: "operator" };
+      return { id: "1", name: username, displayName: "", username, email: "", avatar: "", role: "operator" };
     } catch {
       return null;
     }
