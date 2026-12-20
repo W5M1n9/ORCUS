@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/llmrec"
+	"github.com/Autumn-27/orcus/agent"
+	"github.com/Autumn-27/orcus/llmrec"
 )
 
-// Hierarchical run budgets (agent/budget.go), off unless an ARTEX_*_BUDGET_* env
+// Hierarchical run budgets (agent/budget.go), off unless an ORCUS_*_BUDGET_* env
 // var is set. Every helper here is a no-op when budgetFor returns nil.
 
 // budgetFor returns the task's budget ledger, created on first use from the env;

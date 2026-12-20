@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/artex/guard"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/traffic"
-	"github.com/Autumn-27/artex/wire"
+	"github.com/Autumn-27/orcus/guard"
+	"github.com/Autumn-27/orcus/intercept"
+	"github.com/Autumn-27/orcus/traffic"
+	"github.com/Autumn-27/orcus/wire"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 )

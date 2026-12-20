@@ -19,17 +19,17 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/config"
-	pgdb "github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/egress"
-	"github.com/Autumn-27/artex/enrich"
-	"github.com/Autumn-27/artex/guard"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/jepa"
-	"github.com/Autumn-27/artex/sandbox"
-	"github.com/Autumn-27/artex/traffic"
-	"github.com/Autumn-27/artex/traffic/rewrite"
+	"github.com/Autumn-27/orcus/agent"
+	"github.com/Autumn-27/orcus/config"
+	pgdb "github.com/Autumn-27/orcus/db"
+	"github.com/Autumn-27/orcus/egress"
+	"github.com/Autumn-27/orcus/enrich"
+	"github.com/Autumn-27/orcus/guard"
+	"github.com/Autumn-27/orcus/intercept"
+	"github.com/Autumn-27/orcus/jepa"
+	"github.com/Autumn-27/orcus/sandbox"
+	"github.com/Autumn-27/orcus/traffic"
+	"github.com/Autumn-27/orcus/traffic/rewrite"
 	actool "github.com/Autumn-27/norma/tool"
 )
 
@@ -296,7 +296,7 @@ type Manager struct {
 	rewriteMu     sync.Mutex
 	rewriteSet    atomic.Pointer[rewrite.Set]
 	rewriteErrors rewrite.ErrorLog
-	// Capture-proxy constrained Go tampering hooks (P4.2), behind ARTEX_TAMPER_HOOKS_ENABLED.
+	// Capture-proxy constrained Go tampering hooks (P4.2), behind ORCUS_TAMPER_HOOKS_ENABLED.
 	hookMu       sync.Mutex
 	hookSet      atomic.Pointer[traffic.HookSet]
 	hookLoadErrs map[int64]string
@@ -383,7 +383,7 @@ const (
 	// agent/chat) have context compaction taken over by noa, replacing the built-in compaction. Read once per run; toggling affects only runs started afterwards.
 	settingNoaCompaction = "noa_compaction"
 	// Target noise profile (off|quiet|balanced|aggressive). When stored it wins over
-	// ARTEX_NOISE_PROFILE, which stays the fallback; applied at startup and on PUT.
+	// ORCUS_NOISE_PROFILE, which stays the fallback; applied at startup and on PUT.
 	settingNoiseProfile = "noise_profile"
 	// settingTriageProfile names an llm_profiles row that serves the decision-model
 	// (/v1/systemone) contract: the triage client for closed-list judgements such as
@@ -467,7 +467,7 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	// An ARTEX_JEPA_* value that cannot be read stops the start, like any other
+	// An ORCUS_JEPA_* value that cannot be read stops the start, like any other
 	// configuration error. Everything else about the world model fails open.
 	jepaCfg, err := jepa.FromEnv()
 	if err != nil {
@@ -485,8 +485,8 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	// cmd/artex runs this before the isolation self-test and fails the start on
-	// an error unless the operator opts out (ARTEX_ALLOW_UNISOLATED=1), as for the
+	// cmd/orcus runs this before the isolation self-test and fails the start on
+	// an error unless the operator opts out (ORCUS_ALLOW_UNISOLATED=1), as for the
 	// key directory. Here it covers every other way a Manager is built, and only
 	// logs: the start decision is made there.
 	if err := LockDownPrivateDataDirs(dir); err != nil {
@@ -593,7 +593,7 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 		if tr != nil {
 			m.traffic = tr
 			m.reloadRewriteRules() // in place before the proxy accepts a connection
-			m.reloadTamperHooks()  // opt-in behind ARTEX_TAMPER_HOOKS_ENABLED=1
+			m.reloadTamperHooks()  // opt-in behind ORCUS_TAMPER_HOOKS_ENABLED=1
 			if err := m.traffic.SetUpstreamProxy(m.globalProxy); err != nil {
 				// Neither the stored value nor err (which quotes it) is logged: both
 				// can carry the proxy credentials.
@@ -1314,7 +1314,7 @@ func (m *Manager) targetGateEndpoints() []string {
 }
 
 // workerCommandGateEndpoints lists platform endpoints (such as configured ADB
-// device endpoints from ARTEX_ADB_ENDPOINTS) that only worker commands may name
+// device endpoints from ORCUS_ADB_ENDPOINTS) that only worker commands may name
 // without target approval. They are read on every gated worker command check,
 // never stored in task_scope, and never applied to direct panel connections or
 // non-worker tools.

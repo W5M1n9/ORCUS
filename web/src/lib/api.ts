@@ -140,7 +140,7 @@ const MAX_CHAT_UPLOAD_BYTES = 512 * 1024 * 1024;
 
 export { ApiError, ForbiddenError } from "@/lib/api-fetch";
 
-export const TARGET_GATE_POSTURE_REFRESH_EVENT = "artex:target-gate-posture-refresh";
+export const TARGET_GATE_POSTURE_REFRESH_EVENT = "orcus:target-gate-posture-refresh";
 
 function changesTargetGatePosture(method: string | undefined, path: string): boolean {
   if (method === "POST" && path === "/tasks") return true;
@@ -203,7 +203,7 @@ export async function http<T>(path: string, init?: RequestInit): Promise<T> {
 // a reusable session token never becomes part of the URL.
 // mockReport returns a canned Markdown report for the demo.
 function mockReport(_task?: string): string {
-  return `# ARTEX Penetration Test Report — Acme Corp
+  return `# ORCUS Penetration Test Report — Acme Corp
 
 ## Overview
 - Scope: acme.com (incl. www / admin / api / shop / vpn subdomains)
@@ -383,6 +383,35 @@ export type TaskJepaView = {
   surprises: TaskJepaSurprise[];
 };
 
+// Signed-in user as GET /api/me returns it (server/principal.go): the user of
+// the session and their profile. issued_at / expires_at are RFC 3339 times.
+export type MeResponse = {
+  id: number;
+  username: string;
+  display_name: string;
+  avatar: string;
+  auth_method: "password" | "legacy_token";
+  issued_at: string;
+  expires_at: string;
+};
+
+// The editable profile. "" display_name shows the username; avatar is a data
+// URL, "" for no picture.
+export type UserProfile = {
+  display_name: string;
+  avatar: string;
+};
+
+// blobDataURL reads a blob as a data URL, the form the avatar is stored in.
+function blobDataURL(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error("could not read the file"));
+    reader.readAsDataURL(blob);
+  });
+}
+
 export const api = {
   previewLLMPolicy: (input: LLMPolicyInput) => post<LLMCachePolicy>("/llm/policy", input),
   // Backend application version (injected via ldflags at release, default "dev").
@@ -419,6 +448,22 @@ export const api = {
     post<{ token: string }>("/auth/init", { password, setup_token: setupToken }),
   changePassword: (oldPassword: string, newPassword: string) =>
     post<{ ok: boolean }>("/auth/change-password", { old_password: oldPassword, new_password: newPassword }),
+  me: () => get<MeResponse>("/me"),
+  updateProfile: (displayName: string) => patch<UserProfile>("/me/profile", { display_name: displayName }),
+  // uploadAvatar sends the picture as multipart field "file" (PNG, JPEG, GIF or WebP,
+  // at most 512 KiB; the profile dialog shrinks it first). The server stores it as a
+  // data URL and answers with the profile; its error text is shown as is.
+  uploadAvatar: async (file: Blob): Promise<UserProfile> => {
+    // The mock has no multipart: the picture goes in as the data URL it is stored as.
+    if (MOCK) return post<UserProfile>("/me/avatar", { data_url: await blobDataURL(file) });
+    const fd = new FormData();
+    fd.append("file", file);
+    const r = await apiFetch("/me/avatar", { method: "POST", body: fd });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body?.error || t("Upload failed ({status})", { status: r.status }));
+    return body;
+  },
+  removeAvatar: () => del<UserProfile>("/me/avatar"),
 
   // ---- tasks ----
   tasks: (companyId: number | null = null) =>
@@ -1172,14 +1217,14 @@ export const api = {
       throw new ApiError(t("HAR export failed: {error}", { error: msg }), r.status);
     }
     const blob = await r.blob();
-    const exported = Number(r.headers.get("X-ARTEX-HAR-Exported") ?? "0") || 0;
-    const matched = Number(r.headers.get("X-ARTEX-HAR-Matched") ?? "0") || 0;
-    const truncated = r.headers.get("X-ARTEX-HAR-Truncated") === "true";
-    const truncatedReason = r.headers.get("X-ARTEX-HAR-Truncated-Reason") ?? undefined;
+    const exported = Number(r.headers.get("X-ORCUS-HAR-Exported") ?? "0") || 0;
+    const matched = Number(r.headers.get("X-ORCUS-HAR-Matched") ?? "0") || 0;
+    const truncated = r.headers.get("X-ORCUS-HAR-Truncated") === "true";
+    const truncatedReason = r.headers.get("X-ORCUS-HAR-Truncated-Reason") ?? undefined;
     const objectUrl = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = objectUrl;
-    a.download = "artex-traffic.har";
+    a.download = "orcus-traffic.har";
     document.body.appendChild(a);
     a.click();
     a.remove();

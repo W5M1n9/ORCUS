@@ -58,17 +58,17 @@ func (e *llmTimeoutError) Timeout() bool   { return true }
 func (e *llmTimeoutError) Temporary() bool { return true }
 
 // LLMResponseHeaderTimeout returns the configured pre-header stall timeout from
-// ARTEX_LLM_RESPONSE_HEADER_TIMEOUT, falling back to DefaultLLMResponseHeaderTimeout
+// ORCUS_LLM_RESPONSE_HEADER_TIMEOUT, falling back to DefaultLLMResponseHeaderTimeout
 // when unset, invalid, or non-positive.
 func LLMResponseHeaderTimeout() time.Duration {
-	return parseLLMTimeoutEnv("ARTEX_LLM_RESPONSE_HEADER_TIMEOUT", DefaultLLMResponseHeaderTimeout)
+	return parseLLMTimeoutEnv("ORCUS_LLM_RESPONSE_HEADER_TIMEOUT", DefaultLLMResponseHeaderTimeout)
 }
 
 // LLMStreamIdleTimeout returns the configured chunk-resetting idle read timeout
-// from ARTEX_LLM_STREAM_IDLE_TIMEOUT, falling back to DefaultLLMStreamIdleTimeout
+// from ORCUS_LLM_STREAM_IDLE_TIMEOUT, falling back to DefaultLLMStreamIdleTimeout
 // when unset, invalid, or non-positive.
 func LLMStreamIdleTimeout() time.Duration {
-	return parseLLMTimeoutEnv("ARTEX_LLM_STREAM_IDLE_TIMEOUT", DefaultLLMStreamIdleTimeout)
+	return parseLLMTimeoutEnv("ORCUS_LLM_STREAM_IDLE_TIMEOUT", DefaultLLMStreamIdleTimeout)
 }
 
 func parseLLMTimeoutEnv(key string, fallback time.Duration) time.Duration {

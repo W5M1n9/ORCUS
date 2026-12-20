@@ -10,7 +10,7 @@ import (
 var unexpandedTokens = []string{
 	"$(openssl rand -hex 32)",
 	"  $(openssl rand -hex 32)\n",
-	"${ARTEX_RUNNER_TOKEN_FROM_A_VAULT}",
+	"${ORCUS_RUNNER_TOKEN_FROM_A_VAULT}",
 	"hunter2-$(openssl rand -hex 32)",
 	"hunter2-${SUFFIX}",
 }

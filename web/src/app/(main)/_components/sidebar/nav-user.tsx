@@ -24,6 +24,7 @@ import { usePreferencesStore } from "@/stores/preferences/preferences-provider";
 
 import { ChangePasswordDialog } from "./change-password-dialog";
 import { LayoutControls } from "./layout-controls";
+import { ProfileDialog } from "./profile-dialog";
 
 const THEME_MODES = [
   { value: "light", label: t("Light"), icon: Sun },
@@ -36,12 +37,15 @@ export function NavUser({
 }: {
   readonly user: {
     readonly name: string;
+    readonly username: string;
+    readonly displayName: string;
     readonly email: string;
     readonly avatar: string;
   };
 }) {
   const { isMobile } = useSidebar();
   const [pwOpen, setPwOpen] = React.useState(false);
+  const [profileOpen, setProfileOpen] = React.useState(false);
   const [prefsOpen, setPrefsOpen] = React.useState(false);
   // Set by the Preferences item. The panel opens only once the menu has closed
   // (onCloseAutoFocus): opened earlier, the menu's own closing click and focus
@@ -72,7 +76,7 @@ export function NavUser({
                 size="lg"
                 className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
               >
-                <Avatar className="h-8 w-8 rounded-lg grayscale">
+                <Avatar className="h-8 w-8 rounded-lg">
                   <AvatarImage src={user.avatar || undefined} alt={user.name} />
                   <AvatarFallback className="rounded-lg">
                     <UserRound className="size-4" />
@@ -133,6 +137,10 @@ export function NavUser({
               ))}
             </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => setProfileOpen(true)}>
+              <UserRound />
+              {t("My profile")}
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setPwOpen(true)}>
               <KeyRound />
               {t("Change password")}
@@ -145,6 +153,7 @@ export function NavUser({
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>
+      <ProfileDialog open={profileOpen} onOpenChange={setProfileOpen} user={user} />
       <ChangePasswordDialog open={pwOpen} onOpenChange={setPwOpen} />
     </SidebarMenu>
   );

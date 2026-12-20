@@ -9,11 +9,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/guard"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/sandbox"
+	"github.com/Autumn-27/orcus/agent"
+	"github.com/Autumn-27/orcus/db"
+	"github.com/Autumn-27/orcus/guard"
+	"github.com/Autumn-27/orcus/intercept"
+	"github.com/Autumn-27/orcus/sandbox"
 	"github.com/Autumn-27/norma/llm"
 	actool "github.com/Autumn-27/norma/tool"
 )

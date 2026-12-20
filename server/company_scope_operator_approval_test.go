@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/orcus/agent"
+	"github.com/Autumn-27/orcus/db"
 )
 
 // Company egress is promoted into task_scope_egress only from company_scope

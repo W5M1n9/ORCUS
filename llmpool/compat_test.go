@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Autumn-27/artex/llmpolicy"
+	"github.com/Autumn-27/orcus/llmpolicy"
 	"github.com/Autumn-27/norma/llm"
 )
 

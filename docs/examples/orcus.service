@@ -1,0 +1,25 @@
+[Unit]
+Description=ORCUS application
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=orcus
+Group=orcus
+WorkingDirectory=/opt/orcus
+Environment=ORCUS_JWT_KEY_DIR=/opt/orcus/keys
+ExecStart=/opt/orcus/orcus -addr 127.0.0.1:8787 -proxy 127.0.0.1:8788
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+KillSignal=SIGTERM
+KillMode=control-group
+UMask=0002
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=orcus
+
+[Install]
+WantedBy=multi-user.target

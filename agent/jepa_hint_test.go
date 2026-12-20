@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/orcus/db"
 )
 
 // worldModelHint is the payload the panel writes for a signal of the world

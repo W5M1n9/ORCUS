@@ -91,34 +91,40 @@ func writeAuthError(w http.ResponseWriter, err error) {
 	}
 }
 
-// meResponse is the body of GET /api/me: the public fields of a Principal.
-// It has no session id and no token.
+// meResponse is the body of GET /api/me: the public fields of a Principal and
+// the profile of its user (profileResponse). It has no session id and no
+// token.
 type meResponse struct {
-	ID         int64      `json:"id"`
-	Username   string     `json:"username"`
-	AuthMethod AuthMethod `json:"auth_method"`
-	IssuedAt   time.Time  `json:"issued_at"`
-	ExpiresAt  time.Time  `json:"expires_at"`
+	ID          int64      `json:"id"`
+	Username    string     `json:"username"`
+	DisplayName string     `json:"display_name"`
+	Avatar      string     `json:"avatar"`
+	AuthMethod  AuthMethod `json:"auth_method"`
+	IssuedAt    time.Time  `json:"issued_at"`
+	ExpiresAt   time.Time  `json:"expires_at"`
 }
 
 // GET /api/me — the signed-in user of the request's session: user id, user
-// name, how the session was signed in ("password", or "legacy_token" for a
-// token from before session rows) and when its token was issued and expires.
-// The session id and the token are never returned. Without a valid session
-// requireAuth answers 401, and 503 when the session store cannot be read.
-// The answer is not cached (Cache-Control: no-store).
+// name, display name and avatar, how the session was signed in ("password",
+// or "legacy_token" for a token from before session rows) and when its token
+// was issued and expires. The session id and the token are never returned.
+// Without a valid session requireAuth answers 401, and 503 when the session
+// store cannot be read (the user row is read on every call). The answer is
+// not cached (Cache-Control: no-store).
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
-	p, ok := requestPrincipal(r)
-	if !ok {
-		writeErr(w, 401, "Unauthorized")
+	u := s.profileUser(w, r)
+	if u == nil {
 		return
 	}
+	p, _ := requestPrincipal(r)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, meResponse{
-		ID:         p.UserID,
-		Username:   p.Username,
-		AuthMethod: p.Method,
-		IssuedAt:   p.IssuedAt.UTC(),
-		ExpiresAt:  p.ExpiresAt.UTC(),
+		ID:          u.ID,
+		Username:    p.Username,
+		DisplayName: u.DisplayName,
+		Avatar:      u.Avatar,
+		AuthMethod:  p.Method,
+		IssuedAt:    p.IssuedAt.UTC(),
+		ExpiresAt:   p.ExpiresAt.UTC(),
 	})
 }

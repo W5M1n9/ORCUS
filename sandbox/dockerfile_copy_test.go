@@ -17,15 +17,15 @@ import (
 // or `go build` fails in the image with "no required module provides package"
 // while every local build and test still passes.
 func TestSandboxDockerfilesCopyEveryModulePackageTheyBuild(t *testing.T) {
-	const module = "github.com/Autumn-27/artex"
+	const module = "github.com/Autumn-27/orcus"
 	cases := []struct {
 		dockerfile string
 		roots      []string
 	}{
-		{"Dockerfile.runner", []string{"cmd/artex-runner"}},
-		{"Dockerfile.egress-proxy", []string{"cmd/artex-egress-proxy"}},
-		{"Dockerfile.worker", []string{"cmd/artex-exec-wrap", "cmd/artex-nmap", "cmd/artex-adb-relay", "cmd/artex-adb-broker", "cmd/artex-adb", "cmd/artex-android-surface"}},
-		{"Dockerfile.mcp-rea", []string{"cmd/artex-mcp-bridge", "cmd/artex-exec-wrap", "cmd/artex-adb-broker", "cmd/artex-adb"}},
+		{"Dockerfile.runner", []string{"cmd/orcus-runner"}},
+		{"Dockerfile.egress-proxy", []string{"cmd/orcus-egress-proxy"}},
+		{"Dockerfile.worker", []string{"cmd/orcus-exec-wrap", "cmd/orcus-nmap", "cmd/orcus-adb-relay", "cmd/orcus-adb-broker", "cmd/orcus-adb", "cmd/orcus-android-surface"}},
+		{"Dockerfile.mcp-rea", []string{"cmd/orcus-mcp-bridge", "cmd/orcus-exec-wrap", "cmd/orcus-adb-broker", "cmd/orcus-adb"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.dockerfile, func(t *testing.T) {

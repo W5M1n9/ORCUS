@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/orcus/db"
 )
 
 // Quality is the proof-strength descriptor of one finding: how far exploitation

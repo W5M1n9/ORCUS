@@ -499,7 +499,7 @@ def _parser():
 
 
 def _fail(message):
-    print("artex-jepa train: " + message, file=sys.stderr)
+    print("orcus-jepa train: " + message, file=sys.stderr)
 
 
 def main(argv=None):

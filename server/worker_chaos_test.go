@@ -7,8 +7,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/sandbox"
+	"github.com/Autumn-27/orcus/agent"
+	"github.com/Autumn-27/orcus/sandbox"
 )
 
 func TestChaosConcurrentDoubleCancel(t *testing.T) {

@@ -2,6 +2,7 @@ import ts from "typescript";
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { sep } from "node:path";
 import { test } from "node:test";
 import vm from "node:vm";
@@ -9,6 +10,8 @@ import vm from "node:vm";
 const output = ts.transpileModule(readFileSync(new URL("../src/lib/auth.ts", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
+
+const requireReal = createRequire(import.meta.url);
 
 test("HTTPS marks the session cookie Secure while local HTTP remains usable", () => {
   for (const protocol of ["https:", "http:"]) {
@@ -22,7 +25,7 @@ test("HTTPS marks the session cookie Secure while local HTTP remains usable", ()
       localStorage: { setItem: (k, v) => storage.set(k, v) },
     });
     exports.auth.setToken("synthetic-session");
-    assert.equal(storage.get("artex_token"), "synthetic-session");
+    assert.equal(storage.get("orcus_token"), "synthetic-session");
     assert.equal(document.cookie.includes("; Secure"), protocol === "https:");
     assert.ok(document.cookie.includes("SameSite=Lax"));
   }
@@ -39,8 +42,8 @@ test("the route-guard cookie is a marker and never carries the session token", (
     localStorage: { setItem: (k, v) => storage.set(k, v) },
   });
   exports.auth.setToken("synthetic.session.token");
-  assert.equal(storage.get("artex_token"), "synthetic.session.token");
-  assert.ok(document.cookie.startsWith("artex_token=1;"), document.cookie);
+  assert.equal(storage.get("orcus_token"), "synthetic.session.token");
+  assert.ok(document.cookie.startsWith("orcus_token=1;"), document.cookie);
   assert.ok(!document.cookie.includes("synthetic"), document.cookie);
 });
 
@@ -54,17 +57,25 @@ const sources = {
   "@/lib/auth": output,
   "@/lib/api-fetch": transpile("../src/lib/api-fetch.ts"),
   "@/lib/api": transpile("../src/lib/api.ts"),
+  "@/hooks/use-current-user": transpile("../src/hooks/use-current-user.ts"),
+};
+
+// The one module under test that is not a browser client, use-current-user,
+// reads React and React Query for real.
+const realModules = {
+  react: requireReal("react"),
+  "@tanstack/react-query": requireReal("@tanstack/react-query"),
 };
 
 // browser loads the API client against a fake browser with a stored session.
 // respond(url, init) returns { status, body } for each request.
 function browser(respond, protocol = "https:") {
-  const storage = new Map([["artex_token", "synthetic-session"]]);
+  const storage = new Map([["orcus_token", "synthetic-session"]]);
   const window = { location: { protocol, href: "/tasks" } };
   const downloads = [];
   const revokedObjectURLs = [];
   const document = {
-    cookie: "artex_token=1",
+    cookie: "orcus_token=1",
     body: {
       appendChild(link) {
         downloads.push(link);
@@ -128,6 +139,7 @@ function browser(respond, protocol = "https:") {
   };
   function require(name) {
     if (name in sources) return load(name);
+    if (name in realModules) return realModules[name];
     if (name === "@/i18n") return { t: (key, vars) => key.replace(/\{(\w+)\}/g, (_, k) => String(vars?.[k])) };
     if (name === "@/lib/mock/enabled") return { MOCK: false };
     if (name === "@/lib/mock/handler") return { mockHandle: () => assert.fail("unexpected mock request") };
@@ -145,6 +157,7 @@ function browser(respond, protocol = "https:") {
     ...load("@/lib/auth"),
     ...load("@/lib/api-fetch"),
     ...load("@/lib/api"),
+    ...load("@/hooks/use-current-user"),
     sseCalls,
     storage,
     window,
@@ -159,8 +172,8 @@ test("clearSession drops the token and the cookie and goes to /login", () => {
   for (const protocol of ["https:", "http:"]) {
     const b = browser(() => assert.fail("no request expected"), protocol);
     b.clearSession();
-    assert.equal(b.storage.has("artex_token"), false);
-    assert.ok(b.document.cookie.startsWith("artex_token=;"), b.document.cookie);
+    assert.equal(b.storage.has("orcus_token"), false);
+    assert.ok(b.document.cookie.startsWith("orcus_token=;"), b.document.cookie);
     assert.ok(b.document.cookie.includes("max-age=0"));
     assert.ok(b.document.cookie.includes("SameSite=Lax"));
     assert.equal(b.document.cookie.includes("; Secure"), protocol === "https:");
@@ -185,7 +198,7 @@ test("HAR export keeps the active company and other traffic filters", async () =
     assert.equal(url.searchParams.get("method"), "GET");
     assert.equal(url.searchParams.get("since"), "2026-06-01T08:00:00Z");
     assert.equal(url.searchParams.get("until"), "2026-06-01T09:00:00Z");
-    assert.equal(b.downloads[0].download, "artex-traffic.har");
+    assert.equal(b.downloads[0].download, "orcus-traffic.har");
     assert.equal(b.downloads[0].clicked, true);
     assert.equal(b.downloads[0].removed, true);
     assert.deepEqual(b.revokedObjectURLs, ["blob:fixture"]);
@@ -217,8 +230,8 @@ test("clearToken expires the cookie with the attributes setToken writes", () => 
   for (const protocol of ["https:", "http:"]) {
     const b = browser(() => assert.fail("no request expected"), protocol);
     b.auth.clearToken();
-    assert.equal(b.storage.has("artex_token"), false);
-    assert.ok(b.document.cookie.startsWith("artex_token=;"), b.document.cookie);
+    assert.equal(b.storage.has("orcus_token"), false);
+    assert.ok(b.document.cookie.startsWith("orcus_token=;"), b.document.cookie);
     assert.ok(b.document.cookie.includes("max-age=0"));
     assert.ok(b.document.cookie.includes("path=/"));
     assert.ok(b.document.cookie.includes("SameSite=Lax"));
@@ -240,6 +253,10 @@ const callers = {
   chatUpload: (b) => b.api.chatUpload("task", "1", []),
   uploadSkill: (b) => b.api.uploadSkill({ name: "s.zip" }),
   changePassword: (b) => b.api.changePassword("old", "new"),
+  me: (b) => b.api.me(),
+  updateProfile: (b) => b.api.updateProfile("Alice"),
+  uploadAvatar: (b) => b.api.uploadAvatar(new Blob(["png"])),
+  removeAvatar: (b) => b.api.removeAvatar(),
   interceptGetToolConfig: (b) => b.api.interceptGetToolConfig(),
   interceptSetToolConfig: (b) => b.api.interceptSetToolConfig([]),
 };
@@ -251,7 +268,7 @@ for (const [name, call] of Object.entries(callers)) {
     assert.equal(b.requests.length, 1);
     assert.ok(b.requests[0].url.startsWith("/api/"), b.requests[0].url);
     assert.equal(b.requests[0].init.headers.Authorization, "Bearer synthetic-session");
-    assert.equal(b.storage.has("artex_token"), false);
+    assert.equal(b.storage.has("orcus_token"), false);
     assert.ok(b.document.cookie.includes("max-age=0"), b.document.cookie);
     assert.equal(b.window.location.href, "/login");
   });
@@ -266,7 +283,7 @@ for (const [name, call] of Object.entries(callers)) {
     assert.ok(err instanceof b.ApiError);
     assert.equal(err.status, 403);
     assert.equal(err.message, "Forbidden");
-    assert.equal(b.storage.get("artex_token"), "synthetic-session");
+    assert.equal(b.storage.get("orcus_token"), "synthetic-session");
     assert.equal(b.window.location.href, "/tasks");
   });
 }
@@ -304,26 +321,26 @@ test("openSSE wires the token getter and clearSession into SSEStream", () => {
 
 test("a 401 from /auth/login keeps the session and reports the server message", async () => {
   const b = browser(() => ({ status: 401, body: '{"error":"Incorrect username or password"}' }));
-  const err = await b.api.login("ARTEX", "wrong").then(
+  const err = await b.api.login("ORCUS", "wrong").then(
     () => assert.fail("login should fail"),
     (e) => e,
   );
   assert.ok(err instanceof b.ApiError, String(err));
   assert.equal(err.status, 401);
   assert.equal(err.message, "Incorrect username or password");
-  assert.equal(b.storage.get("artex_token"), "synthetic-session");
+  assert.equal(b.storage.get("orcus_token"), "synthetic-session");
   assert.equal(b.window.location.href, "/tasks");
   assert.ok(!b.document.cookie.includes("max-age=0"), b.document.cookie);
 });
 
 test("a 401 from /auth/login without a JSON body falls back to Unauthorized", async () => {
   const b = browser(() => ({ status: 401, body: "<html>401</html>" }));
-  const err = await b.api.login("ARTEX", "wrong").then(
+  const err = await b.api.login("ORCUS", "wrong").then(
     () => assert.fail("login should fail"),
     (e) => e,
   );
   assert.ok(err instanceof b.ApiError && err.status === 401 && err.message === "Unauthorized", String(err));
-  assert.equal(b.storage.get("artex_token"), "synthetic-session");
+  assert.equal(b.storage.get("orcus_token"), "synthetic-session");
   assert.equal(b.window.location.href, "/tasks");
 });
 
@@ -336,7 +353,7 @@ test("changePassword keeps the session on a wrong current password", async () =>
   assert.ok(err instanceof b.ForbiddenError, String(err));
   assert.equal(err.status, 403);
   assert.equal(err.message, "Current password is wrong");
-  assert.equal(b.storage.get("artex_token"), "synthetic-session");
+  assert.equal(b.storage.get("orcus_token"), "synthetic-session");
   assert.equal(b.window.location.href, "/tasks");
 });
 
@@ -345,12 +362,103 @@ test("FormData uploads leave Content-Type to the browser", async () => {
     (b) => b.api.workspaceUpload("dir", []),
     (b) => b.api.chatUpload("task", "1", []),
     (b) => b.api.uploadSkill({ name: "s.zip" }),
+    (b) => b.api.uploadAvatar(new Blob(["png"])),
   ]) {
     const b = browser(() => ({ status: 200, body: "{}" }));
     await call(b);
     assert.equal(b.requests.length, 1);
     assert.equal(new Headers(b.requests[0].init.headers).get("Content-Type"), null);
   }
+});
+
+test("the profile calls go to the signed-in user's own routes", async () => {
+  const b = browser(() => ({ status: 200, body: '{"display_name":"Alice","avatar":""}' }));
+  const me = await b.api.me();
+  assert.equal(me.display_name, "Alice");
+  assert.equal(me.avatar, "");
+  await b.api.updateProfile("  Alice  ");
+  await b.api.uploadAvatar(new Blob(["png"]));
+  await b.api.removeAvatar();
+  const [, update, upload, remove] = b.requests;
+  for (const r of b.requests) {
+    assert.ok(r.url.startsWith("/api/me"), r.url);
+    assert.equal(r.init.headers.Authorization, "Bearer synthetic-session");
+  }
+  assert.equal(b.requests[0].url, "/api/me");
+  assert.equal(b.requests[0].init.method, undefined);
+  assert.equal(update.url, "/api/me/profile");
+  assert.equal(update.init.method, "PATCH");
+  // The server trims the name; the client sends what was typed.
+  assert.equal(update.init.body, JSON.stringify({ display_name: "  Alice  " }));
+  assert.equal(update.init.headers["Content-Type"], "application/json");
+  assert.equal(upload.url, "/api/me/avatar");
+  assert.equal(upload.init.method, "POST");
+  assert.ok(upload.init.body instanceof FormData);
+  assert.equal(upload.init.body.get("file").size, 3);
+  assert.equal(remove.url, "/api/me/avatar");
+  assert.equal(remove.init.method, "DELETE");
+  assert.equal(remove.init.body, undefined);
+});
+
+test("uploadAvatar reports the server's message for a refused picture and keeps the session", async () => {
+  const b = browser(() => ({ status: 400, body: '{"error":"avatar must be a PNG, JPEG, GIF or WebP image"}' }));
+  const err = await b.api.uploadAvatar(new Blob(["<svg/>"])).then(
+    () => assert.fail("the upload should fail"),
+    (e) => e,
+  );
+  assert.equal(err.message, "avatar must be a PNG, JPEG, GIF or WebP image");
+  assert.equal(b.storage.get("orcus_token"), "synthetic-session");
+  assert.equal(b.window.location.href, "/tasks");
+});
+
+test("uploadAvatar falls back to the status when the server answers without JSON", async () => {
+  const b = browser(() => ({ status: 413, body: "" }));
+  const err = await b.api.uploadAvatar(new Blob(["png"])).then(
+    () => assert.fail("the upload should fail"),
+    (e) => e,
+  );
+  // t() in this harness returns the key with its placeholders filled in.
+  assert.equal(err.message, "Upload failed (413)");
+});
+
+// What useQuery decides when the sidebar mounts, without React: a fresh
+// observer on the query the token has seeded must still read /api/me. The
+// seed used to be dated to the current time, which made it fresh for the
+// hook's staleTime, so the profile was never read and the console kept
+// showing the token's user.
+test("the profile is read from the backend although the token seeds a user first", () => {
+  const b = browser(() => assert.fail("the observer is not subscribed, so nothing is requested"));
+  const { QueryClient, QueryObserver } = realModules["@tanstack/react-query"];
+  const key = b.CURRENT_USER_QUERY_KEY;
+  const client = new QueryClient();
+  // What useBaseQuery does on mount, before its observer is subscribed.
+  const mount = () => {
+    const options = client.defaultQueryOptions({ queryKey: key, queryFn: async () => profile, staleTime: 60_000 });
+    options._optimisticResults = "optimistic";
+    return new QueryObserver(client, options).getOptimisticResult(options);
+  };
+  const profile = {
+    id: "1",
+    name: "Alice",
+    displayName: "Alice",
+    username: "orcus",
+    email: "",
+    avatar: "",
+    role: "operator",
+  };
+
+  b.seedCurrentUser(client);
+  const seeded = mount();
+  assert.equal(seeded.data.name, "ORCUS", "the token's user is shown at once");
+  assert.equal(seeded.isFetching, true, "and /api/me is read anyway");
+
+  // Once the backend answered, the cached profile is fresh: a remount does
+  // not read again, and the seed does not replace it.
+  client.setQueryData(key, profile);
+  b.seedCurrentUser(client);
+  const remounted = mount();
+  assert.equal(remounted.data.name, "Alice");
+  assert.equal(remounted.isFetching, false);
 });
 
 // Only the shared helper and the SSE client touch the network directly. Everything

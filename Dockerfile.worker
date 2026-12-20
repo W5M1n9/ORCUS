@@ -1,7 +1,7 @@
-# ARTEX isolated per-task worker image (CONTRACT.md §4).
+# ORCUS isolated per-task worker image (CONTRACT.md §4).
 # Runs as uid/gid 10001, read-only rootfs, cap_drop ALL, no-new-privileges,
 # mounted ONLY with /app/data/tasks/<id>:/workspace:rw and connected ONLY to
-# the per-task internal network artex-task-<id>.
+# the per-task internal network orcus-task-<id>.
 FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS wrap-build
 WORKDIR /src
 ARG TARGETOS=linux
@@ -36,18 +36,18 @@ COPY sandbox/ ./sandbox/
 COPY internal/managementnet/ ./internal/managementnet/
 COPY internal/clihelp/ ./internal/clihelp/
 COPY android/ ./android/
-COPY cmd/artex-exec-wrap/ ./cmd/artex-exec-wrap/
-COPY cmd/artex-nmap/ ./cmd/artex-nmap/
-COPY cmd/artex-adb-relay/ ./cmd/artex-adb-relay/
-COPY cmd/artex-adb-broker/ ./cmd/artex-adb-broker/
-COPY cmd/artex-adb/ ./cmd/artex-adb/
-COPY cmd/artex-android-surface/ ./cmd/artex-android-surface/
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-exec-wrap ./cmd/artex-exec-wrap \
- && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-nmap ./cmd/artex-nmap \
- && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-adb-relay ./cmd/artex-adb-relay \
- && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-adb-broker ./cmd/artex-adb-broker \
- && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/adb ./cmd/artex-adb \
- && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/artex-android-surface ./cmd/artex-android-surface
+COPY cmd/orcus-exec-wrap/ ./cmd/orcus-exec-wrap/
+COPY cmd/orcus-nmap/ ./cmd/orcus-nmap/
+COPY cmd/orcus-adb-relay/ ./cmd/orcus-adb-relay/
+COPY cmd/orcus-adb-broker/ ./cmd/orcus-adb-broker/
+COPY cmd/orcus-adb/ ./cmd/orcus-adb/
+COPY cmd/orcus-android-surface/ ./cmd/orcus-android-surface/
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/orcus-exec-wrap ./cmd/orcus-exec-wrap \
+ && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/orcus-nmap ./cmd/orcus-nmap \
+ && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/orcus-adb-relay ./cmd/orcus-adb-relay \
+ && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/orcus-adb-broker ./cmd/orcus-adb-broker \
+ && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/adb ./cmd/orcus-adb \
+ && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/orcus-android-surface ./cmd/orcus-android-surface
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 ARG TARGETARCH
@@ -97,47 +97,47 @@ RUN set -eux; \
     frida --version; \
     frida-ps --version
 
-# artex-runner sets PYTHONPYCACHEPREFIX to this directory so Python never reads
+# orcus-runner sets PYTHONPYCACHEPREFIX to this directory so Python never reads
 # a __pycache__ shipped inside /workspace. Prebuilding the system modules here
 # keeps imports from recompiling the stdlib and installed packages on every run.
-RUN python3 -X pycache_prefix=/usr/local/lib/artex-pycache -m compileall -q -j0 \
+RUN python3 -X pycache_prefix=/usr/local/lib/orcus-pycache -m compileall -q -j0 \
       $(python3 -c 'import os, sysconfig; dirs = [sysconfig.get_path("stdlib"), sysconfig.get_path("purelib"), sysconfig.get_path("platlib"), "/usr/lib/python3/dist-packages"]; print(" ".join(dict.fromkeys(d for d in dirs if d and os.path.isdir(d))))')
 
 # Pinned platform-tools adb client. Google publishes Linux platform-tools only
 # for amd64; on arm64 the shim stays installed and reports the missing client.
 RUN set -eux; \
-    mkdir -p /usr/local/lib/artex-adb; \
+    mkdir -p /usr/local/lib/orcus-adb; \
     if [ "${TARGETARCH:-amd64}" = "amd64" ]; then \
       curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
         "https://dl.google.com/android/repository/platform-tools_r${ANDROID_PLATFORM_TOOLS_VERSION}-linux.zip" \
         -o /tmp/platform-tools.zip; \
       echo "${ANDROID_PLATFORM_TOOLS_SHA256}  /tmp/platform-tools.zip" | sha256sum -c -; \
       python3 -c "import zipfile; zipfile.ZipFile('/tmp/platform-tools.zip').extract('platform-tools/adb', '/tmp/pt')"; \
-      install -m 0755 /tmp/pt/platform-tools/adb /usr/local/lib/artex-adb/adb.real; \
+      install -m 0755 /tmp/pt/platform-tools/adb /usr/local/lib/orcus-adb/adb.real; \
       rm -rf /tmp/platform-tools.zip /tmp/pt; \
     fi
 
-COPY --from=wrap-build /out/artex-exec-wrap /usr/local/bin/artex-exec-wrap
-RUN chmod 0755 /usr/local/bin/artex-exec-wrap
+COPY --from=wrap-build /out/orcus-exec-wrap /usr/local/bin/orcus-exec-wrap
+RUN chmod 0755 /usr/local/bin/orcus-exec-wrap
 
-# nmap on the worker PATH is the task-proxy TCP connect scan (cmd/artex-nmap):
+# nmap on the worker PATH is the task-proxy TCP connect scan (cmd/orcus-nmap):
 # /usr/local/bin comes before /usr/bin, and the stock /usr/bin/nmap has no route.
-COPY --from=wrap-build /out/artex-nmap /usr/local/bin/nmap
+COPY --from=wrap-build /out/orcus-nmap /usr/local/bin/nmap
 RUN chmod 0755 /usr/local/bin/nmap
 
-# Worker-side ADB relay: SOCKS5 CONNECT through the task egress proxy (cmd/artex-adb-relay).
-COPY --from=wrap-build /out/artex-adb-relay /usr/local/bin/artex-adb-relay
-RUN chmod 0755 /usr/local/bin/artex-adb-relay
+# Worker-side ADB relay: SOCKS5 CONNECT through the task egress proxy (cmd/orcus-adb-relay).
+COPY --from=wrap-build /out/orcus-adb-relay /usr/local/bin/orcus-adb-relay
+RUN chmod 0755 /usr/local/bin/orcus-adb-relay
 
-# Task-scoped ADB client shim and broker (cmd/artex-adb, cmd/artex-adb-broker).
+# Task-scoped ADB client shim and broker (cmd/orcus-adb, cmd/orcus-adb-broker).
 COPY --from=wrap-build /out/adb /usr/local/bin/adb
 RUN chmod 0755 /usr/local/bin/adb
-COPY --from=wrap-build /out/artex-adb-broker /usr/local/bin/artex-adb-broker
-RUN chmod 0755 /usr/local/bin/artex-adb-broker
+COPY --from=wrap-build /out/orcus-adb-broker /usr/local/bin/orcus-adb-broker
+RUN chmod 0755 /usr/local/bin/orcus-adb-broker
 
-# Offline APK static surface extraction (cmd/artex-android-surface).
-COPY --from=wrap-build /out/artex-android-surface /usr/local/bin/artex-android-surface
-RUN chmod 0755 /usr/local/bin/artex-android-surface
+# Offline APK static surface extraction (cmd/orcus-android-surface).
+COPY --from=wrap-build /out/orcus-android-surface /usr/local/bin/orcus-android-surface
+RUN chmod 0755 /usr/local/bin/orcus-android-surface
 
 # Bundled ffuf binary + wordlists: the agent runs in this image, not in the panel.
 COPY --from=wrap-build /out/ffuf /usr/local/bin/ffuf
