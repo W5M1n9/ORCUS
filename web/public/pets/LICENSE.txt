@@ -1,0 +1,195 @@
+Desktop pet spritesheets bundled with ORCUS
+
+Source: https://github.com/legeling/awesome-codex-pet by Lingxiaotian and contributors (repository code: MIT).
+Each pet keeps the license and attribution its author gave it. Unless a pet says
+otherwise its artwork is licensed CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/):
+share and adapt with attribution for non-commercial purposes only.
+Files marked "original" are byte-identical to upstream; the others were re-encoded for size
+(full resolution, lossless alpha, WebP at the quality shown). Character rights remain
+with their respective owners.
+
+aemeath-mini--cunuo
+  Aemeath Mini by cuNuo (https://github.com/cuNuo)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/aemeath-mini--cunuo
+  License: MIT License
+  File: spritesheet.webp (webp-q80)
+
+bocchi--lingxiaotian
+  Bocchi / 后藤独 by legeling (https://github.com/legeling)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/bocchi--lingxiaotian
+  License: CC BY-NC 4.0
+  File: spritesheet.webp (webp-q80)
+
+citlali--zaytsevzy
+  Citlali / 茜特菈莉 by ZaytsevZY (https://github.com/ZaytsevZY)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/citlali--zaytsevzy
+  License: CC BY-NC 4.0
+  File: spritesheet.webp (webp-q80)
+
+claude--xiangking
+  Claude by XiangWang (https://github.com/xiangking)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/claude--xiangking
+  License: MIT License
+  File: spritesheet.webp (webp-q80)
+
+corgi-companion--cxian0928-afk
+  Corgi Companion by cxian0928-afk (https://github.com/cxian0928-afk)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/corgi-companion--cxian0928-afk
+  License: MIT License
+  File: spritesheet.webp (webp-q80)
+
+doraemon--xueshi
+  Doraemon / 哆啦A梦 by xueshi (https://codex-pets.net/users/xueshi)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/doraemon--xueshi
+  License: Non-commercial repository redistribution authorized by the original asset creator; permission confirmed by the repository maintainer on 2026-07-18.
+  File: spritesheet.webp (webp-q80)
+
+doro--lingxiaotian
+  Doro / 桃乐丝（Doro） by legeling (https://github.com/legeling)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/doro--lingxiaotian
+  License: CC BY-NC 4.0
+  File: spritesheet.webp (webp-q80)
+
+doro--vaevie
+  Doro / 桃乐丝（Doro） by vaevie (https://github.com/vaevie)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/doro--vaevie
+  License: Non-commercial use only. Independently AI-generated fan art; Doro and GODDESS OF VICTORY: NIKKE remain the property of their respective rights holders.
+  File: spritesheet.webp (webp-q80)
+
+doudizhu-laonongmin--chenyijing131-art
+  斗地主老农民 by chenyijing131-art (https://github.com/chenyijing131-art)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/doudizhu-laonongmin--chenyijing131-art
+  License: Independent AI-generated asset; non-commercial use only.
+  File: spritesheet.webp (webp-q80)
+
+firefly--lingxiaotian
+  Firefly / 流萤 by legeling (https://github.com/legeling)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/firefly--lingxiaotian
+  License: CC BY-NC 4.0
+  File: spritesheet.webp (webp-q80)
+
+frieren--lingxiaotian
+  Frieren / 芙莉莲 by legeling (https://github.com/legeling)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/frieren--lingxiaotian
+  License: CC BY-NC 4.0
+  File: spritesheet.webp (webp-q80)
+
+furina--lingxiaotian
+  Furina / 芙宁娜 by legeling (https://github.com/legeling)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/furina--lingxiaotian
+  License: CC BY-NC 4.0
+  File: spritesheet.webp (webp-q80)
+
+isaac--foggy-whale
+  Isaac by Foggywhale (https://github.com/Foggy-whale)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/isaac--foggy-whale
+  License: 由投稿者本人制作；仅限非商业使用，禁止商用。
+  File: spritesheet.webp (webp-q80)
+
+katana-cheems--thankyou-cheems
+  Katana Cheems by Thankyou-Cheems (https://github.com/Thankyou-Cheems)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/katana-cheems--thankyou-cheems
+  License: CC BY-NC 4.0
+  File: spritesheet.webp (webp-q80)
+
+kid-goku--julianhuang
+  Kid Goku / 小悟空 by JulianHuang (https://codex-pets.net/users/julianhuang)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/kid-goku--julianhuang
+  License: Non-commercial repository redistribution authorized by the original asset creator; permission confirmed by the repository maintainer on 2026-07-18.
+  File: spritesheet.webp (webp-q80)
+
+koukou-penguin--hoody
+  扣扣企鹅 by hoody
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/koukou-penguin--hoody
+  License: CC BY-NC 4.0. Original asset created by hoody; no third-party source asset.
+  File: spritesheet.webp (webp-q80)
+
+lulu--yogazz
+  Lulu by YoGazz (https://github.com/YoGazz)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/lulu--yogazz
+  License: CC BY-NC 4.0
+  File: spritesheet.webp (webp-q80)
+
+mahiro--lingxiaotian
+  Mahiro / 绪山真寻 by legeling (https://github.com/legeling)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/mahiro--lingxiaotian
+  License: CC BY-NC 4.0
+  File: spritesheet.webp (webp-q80)
+
+maodie--octane0411
+  耄耋 by Octane0411 (https://github.com/Octane0411)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/maodie--octane0411
+  License: CC BY 4.0
+  File: spritesheet.webp (webp-q80)
+
+mikoto--lingxiaotian
+  Mikoto / 御坂美琴 by legeling (https://github.com/legeling)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/mikoto--lingxiaotian
+  License: CC BY-NC 4.0
+  File: spritesheet.webp (webp-q80)
+
+miku--lingxiaotian
+  Miku / 初音未来 by legeling (https://github.com/legeling)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/miku--lingxiaotian
+  License: CC BY-NC 4.0
+  File: spritesheet.webp (webp-q80)
+
+minty--somnusochi
+  Minty by Somnusochi (https://github.com/Somnusochi)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/minty--somnusochi
+  License: MIT License
+  File: spritesheet.webp (webp-q80)
+
+naiwa--sandytruant
+  奶蛙 by Yitian Sun (https://github.com/sandytruant)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/naiwa--sandytruant
+  License: MIT License
+  File: spritesheet.webp (webp-q80)
+
+nimbus--soraberu
+  Nimbus / 筋斗云悟空 by soraberu (https://codex-pets.net/users/soraberu)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/nimbus--soraberu
+  License: Non-commercial repository redistribution authorized by the original asset creator; permission confirmed by the repository maintainer on 2026-07-18.
+  File: spritesheet.webp (webp-q80)
+
+niulai--legeling
+  牛来 by legeling (https://github.com/legeling)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/niulai--legeling
+  License: CC BY-NC 4.0；仅限非商业使用。非官方 AI 社区诠释作品，不代表或暗示获得原素材相关权利方授权。
+  File: spritesheet.webp (webp-q80)
+
+paimon--lingxiaotian
+  Paimon / 派蒙 by legeling (https://github.com/legeling)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/paimon--lingxiaotian
+  License: CC BY-NC 4.0
+  File: spritesheet.webp (webp-q80)
+
+reimu--lingxiaotian
+  Reimu / 博丽灵梦 by legeling (https://github.com/legeling)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/reimu--lingxiaotian
+  License: CC BY-NC 4.0
+  File: spritesheet.webp (webp-q80)
+
+rem--l1
+  Rem / 蕾姆 by l1 (https://codex-pets.net/users/l1)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/rem--l1
+  License: Non-commercial repository redistribution authorized by the original asset creator; permission confirmed by the repository maintainer on 2026-07-18.
+  File: spritesheet.webp (webp-q80)
+
+salary-cat--zuochunjie
+  SalaryCat / 月薪喵 by Zuochunjie (https://github.com/Zuochunjie)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/salary-cat--zuochunjie
+  License: CC BY-NC 4.0 for this adapted pet artwork; derived from Einswen/SalaryCat under Apache-2.0. Non-commercial repository use only.
+  File: spritesheet.webp (webp-q80)
+
+wakaba-mutsumi--carambola
+  Wakaba Mutsumi / 若叶睦 by Carambola
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/wakaba-mutsumi--carambola
+  License: Non-commercial only. AI-assisted fan-art Codex pet submission by Carambola; no official affiliation or commercial use permitted.
+  File: spritesheet.webp (webp-q80)
+
+yae-miko--legeling
+  Yae Miko / 八重神子 by legeling (https://github.com/legeling)
+  https://github.com/legeling/awesome-codex-pet/tree/main/pets/yae-miko--legeling
+  License: CC BY-NC 4.0
+  File: spritesheet.webp (webp-q80)
