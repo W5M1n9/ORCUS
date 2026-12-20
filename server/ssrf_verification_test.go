@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/orcus/agent"
+	"github.com/Autumn-27/orcus/db"
 )
 
 func TestSSRFVerificationURLValidation(t *testing.T) {
@@ -82,7 +82,7 @@ func TestSSRFVerificationSettingsAndGuidance(t *testing.T) {
 		if !strings.Contains(def.SSRFVerificationGuidance, "/SRC/%2fcheck?a=1&a=2&b=%2B&empty=") || strings.Contains(def.SSRFVerificationGuidance, `\u0026`) {
 			t.Fatal("query separators were escaped or changed")
 		}
-		for _, want := range []string{raw, "use ONLY", "Do not substitute", "direct request from ARTEX is not proof"} {
+		for _, want := range []string{raw, "use ONLY", "Do not substitute", "direct request from ORCUS is not proof"} {
 			if !strings.Contains(def.SSRFVerificationGuidance, want) {
 				t.Errorf("%s missing %q", role, want)
 			}

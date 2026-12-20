@@ -40,15 +40,15 @@ func rerunUsersMigration(t *testing.T, d *DB, dsn string) *DB {
 
 func mustBreakGlass(t *testing.T, d *DB) *User {
 	t.Helper()
-	u, err := d.GetUserByUsername("ARTEX")
+	u, err := d.GetUserByUsername("ORCUS")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if u == nil {
-		t.Fatal("ARTEX user missing after migration")
+		t.Fatal("ORCUS user missing after migration")
 	}
 	if !u.IsBreakGlass || u.Source != UserSourceLocal || u.DisabledAt != nil {
-		t.Fatalf("ARTEX user = %+v, want an enabled local break-glass account", u)
+		t.Fatalf("ORCUS user = %+v, want an enabled local break-glass account", u)
 	}
 	return u
 }
@@ -62,7 +62,7 @@ func countUsers(t *testing.T, d *DB) int {
 	return n
 }
 
-// A fresh install has no password yet: the seed creates ARTEX without a hash,
+// A fresh install has no password yet: the seed creates ORCUS without a hash,
 // and running the migration again neither fails nor adds a second row.
 func TestUsersMigrationFreshInstall(t *testing.T) {
 	dsn, d := openScratch(t, "users_fresh")
@@ -76,8 +76,8 @@ func TestUsersMigrationFreshInstall(t *testing.T) {
 	}
 }
 
-// An upgrade seeds ARTEX without copying the password hash: login still reads
-// the setting, which stays as it was. A rerun leaves an existing ARTEX row (in
+// An upgrade seeds ORCUS without copying the password hash: login still reads
+// the setting, which stays as it was. A rerun leaves an existing ORCUS row (in
 // any letter case) unchanged.
 func TestUsersMigrationUpgradeKeepsPasswordInSetting(t *testing.T) {
 	dsn, d := openScratch(t, "users_upgrade")
@@ -98,7 +98,7 @@ func TestUsersMigrationUpgradeKeepsPasswordInSetting(t *testing.T) {
 	}
 
 	// The seed is not re-applied over an existing row.
-	if _, err := d.Exec(`UPDATE users SET username='artex', password_hash='kept'`); err != nil {
+	if _, err := d.Exec(`UPDATE users SET username='orcus', password_hash='kept'`); err != nil {
 		t.Fatal(err)
 	}
 	d = rerunUsersMigration(t, d, dsn)
@@ -106,7 +106,7 @@ func TestUsersMigrationUpgradeKeepsPasswordInSetting(t *testing.T) {
 		t.Fatalf("users after rerun = %d, want 1", n)
 	}
 	u := mustBreakGlass(t, d)
-	if u.Username != "artex" || u.PasswordHash != "kept" {
+	if u.Username != "orcus" || u.PasswordHash != "kept" {
 		t.Fatalf("rerun changed the existing user: %+v", u)
 	}
 }
@@ -155,7 +155,7 @@ func TestUsersStore(t *testing.T) {
 	}
 
 	t.Run("username is unique case-insensitively", func(t *testing.T) {
-		for _, name := range []string{"alice", "ALICE", "artex"} {
+		for _, name := range []string{"alice", "ALICE", "orcus"} {
 			if _, err := d.CreateUser(NewUser{Username: name}); !errors.Is(err, ErrUsernameTaken) {
 				t.Errorf("CreateUser(%q) err = %v, want ErrUsernameTaken", name, err)
 			}
@@ -459,8 +459,8 @@ func TestUsersStore(t *testing.T) {
 	})
 
 	t.Run("the last enabled break-glass user cannot be disabled", func(t *testing.T) {
-		artex := mustBreakGlass(t, d)
-		if ok, err := d.DisableUser(artex.ID); ok || !errors.Is(err, ErrLastBreakGlass) {
+		orcus := mustBreakGlass(t, d)
+		if ok, err := d.DisableUser(orcus.ID); ok || !errors.Is(err, ErrLastBreakGlass) {
 			t.Fatalf("DisableUser(last break-glass) = %v, %v; want ErrLastBreakGlass", ok, err)
 		}
 		mustBreakGlass(t, d)
@@ -475,7 +475,7 @@ func TestUsersStore(t *testing.T) {
 		if ok, err := d.DisableUser(second.ID); !ok || err != nil {
 			t.Fatalf("DisableUser(one of two break-glass) = %v, %v", ok, err)
 		}
-		if ok, err := d.DisableUser(artex.ID); ok || !errors.Is(err, ErrLastBreakGlass) {
+		if ok, err := d.DisableUser(orcus.ID); ok || !errors.Is(err, ErrLastBreakGlass) {
 			t.Fatalf("DisableUser(now the last break-glass) = %v, %v; want ErrLastBreakGlass", ok, err)
 		}
 	})

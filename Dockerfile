@@ -35,19 +35,19 @@ RUN go mod download
 COPY . .
 # Reuse the frontend built above; build.sh skips its own frontend step.
 COPY --from=web /src/web/out ./server/webui/dist
-ARG ARTEX_VERSION=dev
-ARG ARTEX_REVISION=
+ARG ORCUS_VERSION=dev
+ARG ORCUS_REVISION=
 ARG TARGETOS
 ARG TARGETARCH
-# Same flags as the release binaries job (ARTEX_COMPRESS=0, -trimpath,
+# Same flags as the release binaries job (ORCUS_COMPRESS=0, -trimpath,
 # -X main.version), driven through build.sh so there is one build path.
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    ARTEX_SKIP_FRONTEND=1 \
-    ARTEX_SKIP_NPM_CI=1 \
-    ARTEX_COMPRESS=0 \
-    ARTEX_OUTPUT=/out/artex \
-    ARTEX_BUILD_VERSION="${ARTEX_VERSION}" \
-    ARTEX_REVISION="${ARTEX_REVISION}" \
+    ORCUS_SKIP_FRONTEND=1 \
+    ORCUS_SKIP_NPM_CI=1 \
+    ORCUS_COMPRESS=0 \
+    ORCUS_OUTPUT=/out/orcus \
+    ORCUS_BUILD_VERSION="${ORCUS_VERSION}" \
+    ORCUS_REVISION="${ORCUS_REVISION}" \
     bash ./build.sh --target "${TARGETOS:-linux}/${TARGETARCH:-amd64}"
 
 # ------------------------------------------------------- third-party tools ---
@@ -242,7 +242,7 @@ RUN set -eux; \
     wc -l /opt/wordlists/*.txt
 
 # bbot recursive recon orchestrator (#117): blacklanternsecurity/bbot, AGPL-3.0
-# (same license as ARTEX; standalone CLI dependency, not linked code). Own venv to
+# (same license as ORCUS; standalone CLI dependency, not linked code). Own venv to
 # isolate it from the image python, installed from a fully hashed lock
 # (requirements-bbot.lock, 60 packages, generated for CPython 3.12). Module
 # dependencies are preinstalled (--install-all-deps) so scans never need pip at
@@ -319,17 +319,17 @@ WORKDIR /app
 # programs that look their own user up refuse to start without an entry: ssh
 # exits with "No user exists for uid 10001". The home is the executor home the
 # server prepares under the data directory. A custom -exec-uid needs its own entry.
-RUN groupadd --gid 10001 artex-exec \
+RUN groupadd --gid 10001 orcus-exec \
     && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /app/data/exec-home \
-       --shell /usr/sbin/nologin artex-exec
+       --shell /usr/sbin/nologin orcus-exec
 # Binary compiled from source in the build stage above.
-COPY --from=build /out/artex /app/artex
+COPY --from=build /out/orcus /app/orcus
 # Daemon startup script: relaunches the process after a crash and forwards SIGTERM
-# to artex — docker stop only signals PID 1; without forwarding, artex never receives it,
+# to orcus — docker stop only signals PID 1; without forwarding, orcus never receives it,
 # cannot shut down gracefully, and is hard-killed by SIGKILL after 10 seconds.
 COPY start.sh /app/start.sh
 RUN chmod 0711 /app \
-    && chmod +x /app/artex /app/start.sh \
+    && chmod +x /app/orcus /app/start.sh \
     && mkdir -p -m 0700 /app/keys \
     && chmod 0711 /root
 # No setuid or setgid programs (su, passwd, mount, bbot's chrome_sandbox, ...): an
@@ -339,12 +339,12 @@ RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} +
 COPY skills/ /app/skills/
 # Declared last: an ARG is part of the cache key of every RUN after it, and the
 # revision changes on each commit, so declaring it earlier rebuilt the whole stage.
-ARG ARTEX_VERSION=dev
-ARG ARTEX_REVISION=
-LABEL org.opencontainers.image.title="ARTEX" \
-      org.opencontainers.image.version="${ARTEX_VERSION}" \
-      org.opencontainers.image.revision="${ARTEX_REVISION}"
-# persistence points: data/ (traffic index, task files, transcripts) and keys/ (jwt.key, secret.key, via ARTEX_JWT_KEY_DIR)
+ARG ORCUS_VERSION=dev
+ARG ORCUS_REVISION=
+LABEL org.opencontainers.image.title="ORCUS" \
+      org.opencontainers.image.version="${ORCUS_VERSION}" \
+      org.opencontainers.image.revision="${ORCUS_REVISION}"
+# persistence points: data/ (traffic index, task files, transcripts) and keys/ (jwt.key, secret.key, via ORCUS_JWT_KEY_DIR)
 VOLUME ["/app/data", "/app/keys"]
 EXPOSE 8787 8788
 ENTRYPOINT ["/app/start.sh"]

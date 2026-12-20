@@ -1,20 +1,20 @@
-# ARTEX from the published GHCR image, with the same PostgreSQL service as
+# ORCUS from the published GHCR image, with the same PostgreSQL service as
 # docker-compose.yml. Use this file to run and update without a git checkout:
 #
 #   First merge the release's Compose changes, preserving local overrides.
 #   docker compose -f docker-compose.ghcr.yml --profile build-only pull
 #   docker compose -f docker-compose.ghcr.yml up -d
 #
-# The pull above also fetches artex-worker and artex-egress-proxy, which the
+# The pull above also fetches orcus-worker and orcus-egress-proxy, which the
 # runner starts per task. A plain pull skips them, and the first task then fails
 # with "No such image".
 #
 # Set POSTGRES_PASSWORD in .env. The images default to 0.7.1: an upgrade is an
-# explicit ARTEX_IMAGE_TAG edit, not an implicit `pull` of a moving tag (set
-# ARTEX_IMAGE_TAG=latest to opt back into floating images). The image carries the
+# explicit ORCUS_IMAGE_TAG edit, not an implicit `pull` of a moving tag (set
+# ORCUS_IMAGE_TAG=latest to opt back into floating images). The image carries the
 # built-in /app/skills; this file does not mount a host skills/ directory. To use
 # custom skills, copy them into a host directory and add
-# `- ./skills:/app/skills` to the artex volumes.
+# `- ./skills:/app/skills` to the orcus volumes.
 # Log rotation for the long-running services: Docker's default json-file driver
 # keeps container logs without a size limit, so a chatty task can fill the disk
 # (on Docker Desktop, a full VM disk turns the whole VM read-only).
@@ -28,9 +28,9 @@ services:
   postgres:
     image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-artex}
+      POSTGRES_USER: ${POSTGRES_USER:-orcus}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Please set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: ${POSTGRES_DB:-artex}
+      POSTGRES_DB: ${POSTGRES_DB:-orcus}
     volumes:
       - pgdata:/var/lib/postgresql/data
     # Smooth background checkpoints under sustained traffic capture: a longer
@@ -47,15 +47,15 @@ services:
       - -c
       - wal_compression=on
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-artex} -d ${POSTGRES_DB:-artex}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-orcus} -d ${POSTGRES_DB:-orcus}"]
       interval: 5s
       timeout: 3s
       retries: 10
     logging: *default-logging
     restart: unless-stopped
 
-  artex:
-    image: ghcr.io/baarai/artex:${ARTEX_IMAGE_TAG:-0.7.1}
+  orcus:
+    image: ghcr.io/baarai/orcus:${ORCUS_IMAGE_TAG:-0.7.1}
     # Agent processes run as an unprivileged executor (-exec-uid): no setuid program
     # or file capability may raise them back to root.
     security_opt:
@@ -63,7 +63,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      artex-runner:
+      orcus-runner:
         condition: service_healthy
     networks:
       - default
@@ -76,45 +76,45 @@ services:
     environment:
       # Parts, not a pasted URL. PostgresDSN percent-encodes the password, so a
       # value with / ? % @ : or a space still connects.
-      ARTEX_PG_HOST: postgres
-      ARTEX_PG_PORT: "5432"
-      ARTEX_PG_USER: ${POSTGRES_USER:-artex}
-      ARTEX_PG_PASSWORD: ${POSTGRES_PASSWORD:?Please set POSTGRES_PASSWORD in .env}
-      ARTEX_PG_DBNAME: ${POSTGRES_DB:-artex}
-      ARTEX_PG_SSLMODE: disable
+      ORCUS_PG_HOST: postgres
+      ORCUS_PG_PORT: "5432"
+      ORCUS_PG_USER: ${POSTGRES_USER:-orcus}
+      ORCUS_PG_PASSWORD: ${POSTGRES_PASSWORD:?Please set POSTGRES_PASSWORD in .env}
+      ORCUS_PG_DBNAME: ${POSTGRES_DB:-orcus}
+      ORCUS_PG_SSLMODE: disable
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      ARTEX_LLM_PROVIDER: ${ARTEX_LLM_PROVIDER:-}
-      ARTEX_LLM_MODEL: ${ARTEX_LLM_MODEL:-}
-      ARTEX_LLM_BASE_URL: ${ARTEX_LLM_BASE_URL:-}
-      ARTEX_LLM_PROXY: ${ARTEX_LLM_PROXY:-}
+      ORCUS_LLM_PROVIDER: ${ORCUS_LLM_PROVIDER:-}
+      ORCUS_LLM_MODEL: ${ORCUS_LLM_MODEL:-}
+      ORCUS_LLM_BASE_URL: ${ORCUS_LLM_BASE_URL:-}
+      ORCUS_LLM_PROXY: ${ORCUS_LLM_PROXY:-}
       # Exact host:port list the model-list fetch may reach on private addresses
       # (e.g. host.docker.internal:11434 for Ollama).
-      ARTEX_LLM_PRIVATE_ENDPOINTS: ${ARTEX_LLM_PRIVATE_ENDPOINTS:-}
-      ARTEX_NOTIFY_PRIVATE_ENDPOINTS: ${ARTEX_NOTIFY_PRIVATE_ENDPOINTS:-}
-      ARTEX_ADB_ENDPOINTS: ${ARTEX_ADB_ENDPOINTS:-}
-      ARTEX_ADB_SERIAL: ${ARTEX_ADB_SERIAL:-}
-      ARTEX_JWT_KEY_DIR: /app/keys
+      ORCUS_LLM_PRIVATE_ENDPOINTS: ${ORCUS_LLM_PRIVATE_ENDPOINTS:-}
+      ORCUS_NOTIFY_PRIVATE_ENDPOINTS: ${ORCUS_NOTIFY_PRIVATE_ENDPOINTS:-}
+      ORCUS_ADB_ENDPOINTS: ${ORCUS_ADB_ENDPOINTS:-}
+      ORCUS_ADB_SERIAL: ${ORCUS_ADB_SERIAL:-}
+      ORCUS_JWT_KEY_DIR: /app/keys
       # Optional: key for secrets at rest; empty = keys/secret.key (generated at
       # first start).
-      ARTEX_SECRET_KEY: ${ARTEX_SECRET_KEY:-}
-      ARTEX_TRUSTED_PROXIES: ${ARTEX_TRUSTED_PROXIES:-}
+      ORCUS_SECRET_KEY: ${ORCUS_SECRET_KEY:-}
+      ORCUS_TRUSTED_PROXIES: ${ORCUS_TRUSTED_PROXIES:-}
       # Untrusted-output boundary: on by default (empty = on); set 0 to disable.
-      ARTEX_UNTRUSTED_BOUNDARY: ${ARTEX_UNTRUSTED_BOUNDARY:-}
-      ARTEX_UPDATE_CHECK: ${ARTEX_UPDATE_CHECK:-}
-      ARTEX_DNSLOG_POLL_INTERVAL: ${ARTEX_DNSLOG_POLL_INTERVAL:-}
+      ORCUS_UNTRUSTED_BOUNDARY: ${ORCUS_UNTRUSTED_BOUNDARY:-}
+      ORCUS_UPDATE_CHECK: ${ORCUS_UPDATE_CHECK:-}
+      ORCUS_DNSLOG_POLL_INTERVAL: ${ORCUS_DNSLOG_POLL_INTERVAL:-}
       # Noise profile for target requests: off (default) | quiet | balanced | aggressive.
-      ARTEX_NOISE_PROFILE: ${ARTEX_NOISE_PROFILE:-}
-      ARTEX_TARGET_USER_AGENT: ${ARTEX_TARGET_USER_AGENT:-}
+      ORCUS_NOISE_PROFILE: ${ORCUS_NOISE_PROFILE:-}
+      ORCUS_TARGET_USER_AGENT: ${ORCUS_TARGET_USER_AGENT:-}
       # Opt-in shared browser with live view and operator take-over (Function -> Browser),
       # for CAPTCHAs, 2FA and interactive logins. Default off; see README.
-      ARTEX_SHARED_BROWSER: ${ARTEX_SHARED_BROWSER:-}
-      ARTEX_SHARED_BROWSER_LOCK_TIMEOUT: ${ARTEX_SHARED_BROWSER_LOCK_TIMEOUT:-}
+      ORCUS_SHARED_BROWSER: ${ORCUS_SHARED_BROWSER:-}
+      ORCUS_SHARED_BROWSER_LOCK_TIMEOUT: ${ORCUS_SHARED_BROWSER_LOCK_TIMEOUT:-}
       # Hierarchical run budgets: unset or 0 = unlimited. See README.
-      ARTEX_TASK_BUDGET_TOKENS: ${ARTEX_TASK_BUDGET_TOKENS:-}
-      ARTEX_TASK_BUDGET_TURNS: ${ARTEX_TASK_BUDGET_TURNS:-}
-      ARTEX_INTENT_BUDGET_TOKENS: ${ARTEX_INTENT_BUDGET_TOKENS:-}
-      ARTEX_INTENT_BUDGET_TURNS: ${ARTEX_INTENT_BUDGET_TURNS:-}
+      ORCUS_TASK_BUDGET_TOKENS: ${ORCUS_TASK_BUDGET_TOKENS:-}
+      ORCUS_TASK_BUDGET_TURNS: ${ORCUS_TASK_BUDGET_TURNS:-}
+      ORCUS_INTENT_BUDGET_TOKENS: ${ORCUS_INTENT_BUDGET_TOKENS:-}
+      ORCUS_INTENT_BUDGET_TURNS: ${ORCUS_INTENT_BUDGET_TURNS:-}
       # Opt-in OpenTelemetry traces over OTLP/HTTP; empty = off. See docs/OPS.md.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
@@ -124,15 +124,15 @@ services:
       OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-}
       OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-}
       OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT: ${OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT:-}
-      ARTEX_OTEL_CAPTURE_REASONING: ${ARTEX_OTEL_CAPTURE_REASONING:-}
+      ORCUS_OTEL_CAPTURE_REASONING: ${ORCUS_OTEL_CAPTURE_REASONING:-}
       OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT: ${OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT:-}
       # Agent execution runs in disposable per-task worker containers. The
       # sandbox images are published beside the panel image.
-      ARTEX_SANDBOX: ${ARTEX_SANDBOX:-required}
-      ARTEX_RUNNER_URL: ${ARTEX_RUNNER_URL:-http://artex-runner:8789}
-      ARTEX_RUNNER_TOKEN: ${ARTEX_RUNNER_TOKEN:?Please set ARTEX_RUNNER_TOKEN in .env}
+      ORCUS_SANDBOX: ${ORCUS_SANDBOX:-required}
+      ORCUS_RUNNER_URL: ${ORCUS_RUNNER_URL:-http://orcus-runner:8789}
+      ORCUS_RUNNER_TOKEN: ${ORCUS_RUNNER_TOKEN:?Please set ORCUS_RUNNER_TOKEN in .env}
     ports:
-      - "${ARTEX_BIND_ADDR:-127.0.0.1}:8787:8787"
+      - "${ORCUS_BIND_ADDR:-127.0.0.1}:8787:8787"
       - "127.0.0.1:8788:8788"
     volumes:
       - ./data:/app/data
@@ -140,8 +140,8 @@ services:
     logging: *default-logging
     restart: unless-stopped
 
-  artex-runner:
-    image: ghcr.io/baarai/artex-runner:${ARTEX_IMAGE_TAG:-0.7.1}
+  orcus-runner:
+    image: ghcr.io/baarai/orcus-runner:${ORCUS_IMAGE_TAG:-0.7.1}
     # The runner dials the engine socket (it is the one service that holds it)
     # and chowns each task's workspace and audit directories to the worker
     # (sandbox/docker.go), so it keeps CHOWN only, as the Helm runner does,
@@ -158,58 +158,58 @@ services:
       # Only the host side of the engine socket is configurable (rootless Podman
       # exposes it under XDG_RUNTIME_DIR, issue #742). The in-container path stays
       # fixed so every deployment dials the same socket from inside the runner.
-      - ${ARTEX_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
+      - ${ORCUS_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
       - ./data/tasks:/app/data/tasks
       - ./data/egress-audit:/app/data/egress-audit
       # The key dir is deliberately NOT mounted here. The runner only needs the key
       # dir's HOST PATH (to refuse an extra bind that resolves into it); it derives
-      # that from the data mount above, or from ARTEX_HOST_KEYS_ROOT, so jwt.key and
+      # that from the data mount above, or from ORCUS_HOST_KEYS_ROOT, so jwt.key and
       # secret.key are never exposed to the runner.
-      # Each ARTEX_WORKER_EXTRA_BIND_ROOTS entry MUST also be identity-mounted here,
+      # Each ORCUS_WORKER_EXTRA_BIND_ROOTS entry MUST also be identity-mounted here,
       # read-only, at the SAME host path, so the runner can resolve the real
       # (symlink-followed) source and prove it stays inside the root. Example:
       # - /srv/kb:/srv/kb:ro
     environment:
       DOCKER_SOCK: /var/run/docker.sock
-      ARTEX_RUNNER_TOKEN: ${ARTEX_RUNNER_TOKEN:?Please set ARTEX_RUNNER_TOKEN in .env}
-      ARTEX_WORKER_IMAGE: ${ARTEX_WORKER_IMAGE:-ghcr.io/baarai/artex-worker:${ARTEX_IMAGE_TAG:-0.7.1}}
-      ARTEX_EGRESS_PROXY_IMAGE: ${ARTEX_EGRESS_PROXY_IMAGE:-ghcr.io/baarai/artex-egress-proxy:${ARTEX_IMAGE_TAG:-0.7.1}}
+      ORCUS_RUNNER_TOKEN: ${ORCUS_RUNNER_TOKEN:?Please set ORCUS_RUNNER_TOKEN in .env}
+      ORCUS_WORKER_IMAGE: ${ORCUS_WORKER_IMAGE:-ghcr.io/baarai/orcus-worker:${ORCUS_IMAGE_TAG:-0.7.1}}
+      ORCUS_EGRESS_PROXY_IMAGE: ${ORCUS_EGRESS_PROXY_IMAGE:-ghcr.io/baarai/orcus-egress-proxy:${ORCUS_IMAGE_TAG:-0.7.1}}
       # Extra operator bind mounts added to every worker (HOST:/mnt/extra/<subpath>[:ro], read-only, strictly under /mnt/extra outside /workspace); see .env.example.
-      ARTEX_WORKER_EXTRA_BINDS: ${ARTEX_WORKER_EXTRA_BINDS:-}
+      ORCUS_WORKER_EXTRA_BINDS: ${ORCUS_WORKER_EXTRA_BINDS:-}
       # Allowlist of host roots (comma-separated absolute paths) extra-bind sources
       # must sit under; each MUST also be identity-mounted RO into this runner (see
       # volumes). Empty => extra binds are refused. See .env.example.
-      ARTEX_WORKER_EXTRA_BIND_ROOTS: ${ARTEX_WORKER_EXTRA_BIND_ROOTS:-}
-      ARTEX_WORKSPACE_ROOT: /app/data/tasks
-      ARTEX_HOST_WORKSPACE_ROOT: ${ARTEX_HOST_WORKSPACE_ROOT:-./data/tasks}
-      ARTEX_AUDIT_ROOT: /app/data/egress-audit
-      ARTEX_HOST_AUDIT_ROOT: ${ARTEX_HOST_AUDIT_ROOT:-./data/egress-audit}
+      ORCUS_WORKER_EXTRA_BIND_ROOTS: ${ORCUS_WORKER_EXTRA_BIND_ROOTS:-}
+      ORCUS_WORKSPACE_ROOT: /app/data/tasks
+      ORCUS_HOST_WORKSPACE_ROOT: ${ORCUS_HOST_WORKSPACE_ROOT:-./data/tasks}
+      ORCUS_AUDIT_ROOT: /app/data/egress-audit
+      ORCUS_HOST_AUDIT_ROOT: ${ORCUS_HOST_AUDIT_ROOT:-./data/egress-audit}
       # Optional: host path of the key dir, used only to refuse extra binds that
       # resolve into it. Unset => derived from the host data dir (keys/ is a sibling
       # of data/). Set this only if your keys live outside the compose install dir.
-      ARTEX_HOST_KEYS_ROOT: ${ARTEX_HOST_KEYS_ROOT:-}
-      ARTEX_TASK_NET_PREFIX: ${ARTEX_TASK_NET_PREFIX:-artex-task-}
+      ORCUS_HOST_KEYS_ROOT: ${ORCUS_HOST_KEYS_ROOT:-}
+      ORCUS_TASK_NET_PREFIX: ${ORCUS_TASK_NET_PREFIX:-orcus-task-}
       # Worker filesystem policy (Linux Landlock): "enforce" (default) confines
       # every agent command and degrades with a stderr warning where the kernel
       # or runtime cannot enforce it; "required" fails such an exec closed;
       # "off" skips the policy. See docs/SANDBOX.md.
-      ARTEX_LANDLOCK: ${ARTEX_LANDLOCK:-enforce}
-      ARTEX_EGRESS_NET: ${ARTEX_EGRESS_NET:-egress-net}
-      ARTEX_TASK_DNS: ${ARTEX_TASK_DNS:-}
-      ARTEX_WORKER_KVM: ${ARTEX_WORKER_KVM:-}
-      ARTEX_WORKER_KVM_GID: ${ARTEX_WORKER_KVM_GID:-}
-      ARTEX_WORKER_MEMORY_MIB: ${ARTEX_WORKER_MEMORY_MIB:-}
-      ARTEX_ADB_ENDPOINTS: ${ARTEX_ADB_ENDPOINTS:-}
-      ARTEX_ADB_SERIAL: ${ARTEX_ADB_SERIAL:-}
+      ORCUS_LANDLOCK: ${ORCUS_LANDLOCK:-enforce}
+      ORCUS_EGRESS_NET: ${ORCUS_EGRESS_NET:-egress-net}
+      ORCUS_TASK_DNS: ${ORCUS_TASK_DNS:-}
+      ORCUS_WORKER_KVM: ${ORCUS_WORKER_KVM:-}
+      ORCUS_WORKER_KVM_GID: ${ORCUS_WORKER_KVM_GID:-}
+      ORCUS_WORKER_MEMORY_MIB: ${ORCUS_WORKER_MEMORY_MIB:-}
+      ORCUS_ADB_ENDPOINTS: ${ORCUS_ADB_ENDPOINTS:-}
+      ORCUS_ADB_SERIAL: ${ORCUS_ADB_SERIAL:-}
       # Recording proxy on capture-net. While traffic capture is on, each task's
       # egress proxy joins that network, checks a request against the task scope
       # first, then sends it through here to be recorded. Set to an empty value
       # to keep worker traffic out of the recording (the proxy then dials
       # targets directly).
-      ARTEX_CAPTURE_UPSTREAM: ${ARTEX_CAPTURE_UPSTREAM-artex:8788}
-      ARTEX_CAPTURE_NET: ${ARTEX_CAPTURE_NET:-capture-net}
+      ORCUS_CAPTURE_UPSTREAM: ${ORCUS_CAPTURE_UPSTREAM-orcus:8788}
+      ORCUS_CAPTURE_NET: ${ORCUS_CAPTURE_NET:-capture-net}
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -H \"Authorization: Bearer $$ARTEX_RUNNER_TOKEN\" http://127.0.0.1:8789/v1/health"]
+      test: ["CMD-SHELL", "curl -fsS -H \"Authorization: Bearer $$ORCUS_RUNNER_TOKEN\" http://127.0.0.1:8789/v1/health"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -218,22 +218,22 @@ services:
 
   # Images the runner instantiates per task. They are pulled with
   # `docker compose -f docker-compose.ghcr.yml --profile build-only pull`.
-  artex-worker:
-    image: ghcr.io/baarai/artex-worker:${ARTEX_IMAGE_TAG:-0.7.1}
+  orcus-worker:
+    image: ghcr.io/baarai/orcus-worker:${ORCUS_IMAGE_TAG:-0.7.1}
     profiles: ["build-only"]
 
-  artex-egress-proxy:
-    image: ghcr.io/baarai/artex-egress-proxy:${ARTEX_IMAGE_TAG:-0.7.1}
+  orcus-egress-proxy:
+    image: ghcr.io/baarai/orcus-egress-proxy:${ORCUS_IMAGE_TAG:-0.7.1}
     profiles: ["build-only"]
 
 networks:
   runner-net:
     internal: true
   egress-net:
-    name: ${ARTEX_EGRESS_NET:-egress-net}
+    name: ${ORCUS_EGRESS_NET:-egress-net}
     driver: bridge
   capture-net:
-    name: ${ARTEX_CAPTURE_NET:-capture-net}
+    name: ${ORCUS_CAPTURE_NET:-capture-net}
     driver: bridge
     internal: true
 

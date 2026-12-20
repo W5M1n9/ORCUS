@@ -27,8 +27,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/Autumn-27/artex/config"
-	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/orcus/config"
+	"github.com/Autumn-27/orcus/db"
 )
 
 const (
@@ -77,12 +77,12 @@ func validatePassword(pw string) string {
 }
 
 // jwtLegacyBaseDir is the second legacy key location (the executable's directory,
-// where releases before ARTEX_JWT_KEY_DIR wrote the key). A var so tests can point it
+// where releases before ORCUS_JWT_KEY_DIR wrote the key). A var so tests can point it
 // at a temp dir.
 var jwtLegacyBaseDir = config.BaseDir
 
 // loadOrCreateJWTKey reads the 32-byte signing key from keyDir/jwt.key. keyDir is
-// ARTEX_JWT_KEY_DIR (the /app/keys volume in Docker) or the project base dir, NOT
+// ORCUS_JWT_KEY_DIR (the /app/keys volume in Docker) or the project base dir, NOT
 // the browsable workspace root (dataDir) — the signing key must never be
 // listable/downloadable via the file manager. When keyDir/jwt.key is missing, a key
 // at dataDir/jwt.key, then at BaseDir()/jwt.key, is migrated (key preserved, so
@@ -201,8 +201,8 @@ func samePath(a, b string) bool {
 // jwtIssuer and jwtAudience go into every new session token. Tokens issued
 // before they were added carry neither claim and are still accepted.
 const (
-	jwtIssuer   = "artex"
-	jwtAudience = "artex-api"
+	jwtIssuer   = "orcus"
+	jwtAudience = "orcus-api"
 )
 
 // sessionClaims carries the password version the token was signed under.
@@ -287,7 +287,7 @@ func (s *Server) sessionOK(token string) bool {
 // principalForToken returns the principal of token when it is a live session:
 // a valid token for the password version this process has loaded, whose
 // session row is active and belongs to the user the token names (sub), or a
-// token from before session rows (legacyTokenOK) while ARTEX was enabled at
+// token from before session rows (legacyTokenOK) while ORCUS was enabled at
 // the last password state read. Every other token gets errInvalidSession. A
 // store error is returned as it is: the token is rejected then too, and the
 // caller answers 503 instead of 401 (writeAuthError).
@@ -342,18 +342,18 @@ var legacyTokenLog sync.Once
 // legacyTokenOK decides whether a valid token without a jti is accepted. Such
 // tokens were issued before session rows existed. They stay accepted until
 // they expire, so an upgrade signs no one out, but only in the shape those
-// releases issued: for ARTEX, issued before this process started, with an
+// releases issued: for ORCUS, issued before this process started, with an
 // expiry at most jwtTTL after issue. So no token without a jti outlives the
 // start of this process by more than jwtTTL. They have no row, so logout
 // cannot revoke them; a password change or rotate-secrets still does, through
-// the password version. principalForToken also refuses them while ARTEX is
+// the password version. principalForToken also refuses them while ORCUS is
 // disabled, and for good once a moved password replaced another
 // (auth.legacy_tokens_refused), both read with that version
 // (loadPasswordVersion). Returning false
 // here forces them to sign in again (#790, question 4); once jwtTTL has
 // passed after the upgrade, this can go.
 func legacyTokenOK(c *sessionClaims) bool {
-	if c.Subject != artexUsername || c.IssuedAt == nil || c.ExpiresAt == nil ||
+	if c.Subject != orcusUsername || c.IssuedAt == nil || c.ExpiresAt == nil ||
 		!c.IssuedAt.Before(legacyIssuedBefore) || c.ExpiresAt.Sub(c.IssuedAt.Time) > jwtTTL {
 		return false
 	}
@@ -363,9 +363,9 @@ func legacyTokenOK(c *sessionClaims) bool {
 	return true
 }
 
-// artexUsername is the break-glass account that migration 0029 seeds: the
+// orcusUsername is the break-glass account that migration 0029 seeds: the
 // first-time setup sets its password, and /api/auth/status reports on it.
-const artexUsername = "ARTEX"
+const orcusUsername = "ORCUS"
 
 // sessionStore is the part of *db.DB that backs session tokens and the
 // profile of the signed-in user (server/profile.go). A field on Server so
@@ -477,25 +477,25 @@ type sessionCache struct {
 	gen     uint64
 	entries map[string]sessionCacheEntry
 	// legacyRefused: tokens without a session row are refused, because
-	// ARTEX, the only user they were issued for, was disabled or missing, or
+	// ORCUS, the only user they were issued for, was disabled or missing, or
 	// auth.legacy_tokens_refused was set, at the last password state read
 	// (loadPasswordVersion). legacyUserID is
-	// the ARTEX user's id from that read; it is 0 only before the first read,
+	// the ORCUS user's id from that read; it is 0 only before the first read,
 	// which a server without a database never makes.
 	legacyRefused bool
 	legacyUserID  int64
 }
 
-// setLegacyUser records the ARTEX user and the refusal setting read with the
+// setLegacyUser records the ORCUS user and the refusal setting read with the
 // password state: tokens without a session row are refused while the user is
 // missing or disabled, or when refused is set.
-func (c *sessionCache) setLegacyUser(artex *db.User, refused bool) {
+func (c *sessionCache) setLegacyUser(orcus *db.User, refused bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.legacyRefused = refused || artex == nil || artex.DisabledAt != nil
+	c.legacyRefused = refused || orcus == nil || orcus.DisabledAt != nil
 	c.legacyUserID = 0
-	if artex != nil {
-		c.legacyUserID = artex.ID
+	if orcus != nil {
+		c.legacyUserID = orcus.ID
 	}
 }
 
@@ -683,8 +683,8 @@ func sessionUserAgent(r *http.Request) string {
 }
 
 // passwordHashKey is the setting where releases before the users table kept
-// the ARTEX password hash. loadPasswordVersion moves a hash found there onto
-// the ARTEX row.
+// the ORCUS password hash. loadPasswordVersion moves a hash found there onto
+// the ORCUS row.
 func (s *Server) passwordHashKey() string {
 	if s.authHashKey != "" {
 		return s.authHashKey
@@ -730,7 +730,7 @@ func (s *Server) approver(r *http.Request) string {
 // carry reusable session credentials, including for SSE. A cookie is never a
 // session either: the browser attaches cookies to requests a foreign page makes,
 // while a bearer token is put there by the caller. The console sends the bearer
-// header on every API call; its artex_token cookie only tells the Next.js
+// header on every API call; its orcus_token cookie only tells the Next.js
 // route guard (web/src/proxy.ts) that a login happened.
 func extractToken(r *http.Request) string {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
@@ -831,7 +831,7 @@ func (s *Server) authStatus(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 503, errDataSourceUnavailable)
 		return
 	}
-	u, err := pg.GetUserByUsername(artexUsername)
+	u, err := pg.GetUserByUsername(orcusUsername)
 	if err != nil {
 		writeErr(w, 503, errDataSourceUnavailable)
 		return
@@ -856,11 +856,11 @@ func (s *Server) initSetupToken() {
 	var err error
 	for attempt := 1; attempt <= 3; attempt++ {
 		// A hash still in the old setting counts: loadPasswordVersion
-		// moves it onto the ARTEX row after this.
+		// moves it onto the ORCUS row after this.
 		hash, _, err = s.m.pg.GetSetting(s.passwordHashKey())
 		if err == nil && hash == "" {
 			var u *db.User
-			if u, err = s.m.pg.GetUserByUsername(artexUsername); u != nil {
+			if u, err = s.m.pg.GetUserByUsername(orcusUsername); u != nil {
 				hash = u.PasswordHash
 			}
 		}
@@ -892,8 +892,8 @@ func (s *Server) initSetupToken() {
 }
 
 // loadPasswordVersion reads the password state: it moves a password hash
-// left in the old setting (passwordHashKey) onto the ARTEX row, reads
-// auth.password_version, and reads whether ARTEX is enabled and whether
+// left in the old setting (passwordHashKey) onto the ORCUS row, reads
+// auth.password_version, and reads whether ORCUS is enabled and whether
 // auth.legacy_tokens_refused is set, which tokens from before session rows
 // need (legacyUser). A missing version key leaves the version at zero,
 // which accepts every valid token. A step that
@@ -906,16 +906,16 @@ func (s *Server) loadPasswordVersion() {
 	}
 	var raw, refused string
 	var ok bool
-	var artex *db.User
+	var orcus *db.User
 	var err error
 	for attempt := 1; attempt <= 3; attempt++ {
 		var moved bool
-		if moved, err = s.m.pg.MovePasswordSetting(s.passwordHashKey(), s.passwordVersionKey(), s.legacyRefusedKey(), artexUsername); moved {
-			log.Printf("[auth] the %s password moved from the setting %s to the users table", artexUsername, s.passwordHashKey())
+		if moved, err = s.m.pg.MovePasswordSetting(s.passwordHashKey(), s.passwordVersionKey(), s.legacyRefusedKey(), orcusUsername); moved {
+			log.Printf("[auth] the %s password moved from the setting %s to the users table", orcusUsername, s.passwordHashKey())
 		} else if errors.Is(err, db.ErrUserInvalid) {
-			// No ARTEX row to move the hash onto: keep the setting and go on, so
-			// other users can still sign in. ARTEX itself cannot sign in then.
-			log.Printf("[auth] the setting %s holds a password but there is no local %s user; it is kept: %v", s.passwordHashKey(), artexUsername, err)
+			// No ORCUS row to move the hash onto: keep the setting and go on, so
+			// other users can still sign in. ORCUS itself cannot sign in then.
+			log.Printf("[auth] the setting %s holds a password but there is no local %s user; it is kept: %v", s.passwordHashKey(), orcusUsername, err)
 			err = nil
 		}
 		if err == nil {
@@ -925,7 +925,7 @@ func (s *Server) loadPasswordVersion() {
 			refused, _, err = s.m.pg.GetSetting(s.legacyRefusedKey())
 		}
 		if err == nil {
-			artex, err = s.m.pg.GetUserByUsername(artexUsername)
+			orcus, err = s.m.pg.GetUserByUsername(orcusUsername)
 		}
 		if err == nil {
 			break
@@ -940,7 +940,7 @@ func (s *Server) loadPasswordVersion() {
 		s.pwdState.Store(pwdUnreadable)
 		return
 	}
-	s.sessCache.setLegacyUser(artex, refused == "1")
+	s.sessCache.setLegacyUser(orcus, refused == "1")
 	if !ok || raw == "" {
 		s.pwdVersion.Store(0)
 		s.pwdState.Store(pwdReady)
@@ -975,7 +975,7 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 503, errDataSourceUnavailable)
 		return
 	}
-	existing, err := pg.GetUserByUsername(artexUsername)
+	existing, err := pg.GetUserByUsername(orcusUsername)
 	if err != nil {
 		writeErr(w, 503, errDataSourceUnavailable)
 		return
@@ -1011,7 +1011,7 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 	// above is only a fast-fail path. bcrypt runs tens of milliseconds, another
 	// request may set the password meanwhile, and the read itself can fail
 	// under an outage.
-	version, inserted, err := pg.InsertPassword(artexUsername, string(hash), s.passwordVersionKey())
+	version, inserted, err := pg.InsertPassword(orcusUsername, string(hash), s.passwordVersionKey())
 	if err != nil {
 		log.Printf("[auth] saving the password failed: %v", err)
 		writeErr(w, 500, "Save failed")
@@ -1026,9 +1026,9 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 	s.setupMu.Unlock()
 	s.applyPasswordVersion(version)
 	s.sessCache.revokedAll()
-	u, err := pg.GetUserByUsername(artexUsername)
+	u, err := pg.GetUserByUsername(orcusUsername)
 	if err == nil && u == nil {
-		err = errors.New("user " + artexUsername + " is missing")
+		err = errors.New("user " + orcusUsername + " is missing")
 	}
 	if err != nil {
 		issueSessionFailed(w, err)
@@ -1079,7 +1079,7 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// authenticate matched the token's subject to its session row, or, for a
-	// token from before session rows, to an enabled ARTEX. The row found by
+	// token from before session rows, to an enabled ORCUS. The row found by
 	// name must still be the principal's user: a session check trusted from
 	// the cache can be up to sessionRecheck old.
 	u, err := pg.GetUserByUsername(p.Username)
@@ -1236,7 +1236,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		hash = u.PasswordHash
 	}
 	match := bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)) == nil
-	if u != nil && u.PasswordHash == "" && strings.EqualFold(u.Username, artexUsername) {
+	if u != nil && u.PasswordHash == "" && strings.EqualFold(u.Username, orcusUsername) {
 		writeErr(w, 403, "Password not initialized; set a password first")
 		return
 	}

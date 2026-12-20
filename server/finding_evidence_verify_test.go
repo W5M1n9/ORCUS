@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/evidence/exportverify"
+	"github.com/Autumn-27/orcus/db"
+	"github.com/Autumn-27/orcus/evidence/exportverify"
 )
 
 // These tests hold evidence/exportverify to the real export writer. They need

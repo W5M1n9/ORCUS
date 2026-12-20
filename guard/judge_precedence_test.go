@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/orcus/db"
+	"github.com/Autumn-27/orcus/intercept"
 )
 
 // Intercept rules run before the judge: a call a rule covers never reaches the

@@ -6,8 +6,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/traffic/rewrite"
+	"github.com/Autumn-27/orcus/db"
+	"github.com/Autumn-27/orcus/traffic/rewrite"
 )
 
 // maxObservedBody is how much of each decoded body an observer is handed.

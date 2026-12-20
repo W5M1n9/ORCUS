@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/artex/landlock"
+	"github.com/Autumn-27/orcus/landlock"
 )
 
 func TestParseLandlockMode(t *testing.T) {
@@ -60,16 +60,16 @@ func TestWrappedExecArgv(t *testing.T) {
 		mode string
 		want []string
 	}{
-		{"", []string{"artex-exec-wrap", "60000", "--", "bash", "-c", "id"}},
-		{LandlockEnforce, []string{"artex-exec-wrap", "--landlock=enforce", "60000", "--", "bash", "-c", "id"}},
-		{LandlockRequired, []string{"artex-exec-wrap", "--landlock=required", "60000", "--", "bash", "-c", "id"}},
-		{LandlockOff, []string{"artex-exec-wrap", "--landlock=off", "60000", "--", "bash", "-c", "id"}},
+		{"", []string{"orcus-exec-wrap", "60000", "--", "bash", "-c", "id"}},
+		{LandlockEnforce, []string{"orcus-exec-wrap", "--landlock=enforce", "60000", "--", "bash", "-c", "id"}},
+		{LandlockRequired, []string{"orcus-exec-wrap", "--landlock=required", "60000", "--", "bash", "-c", "id"}},
+		{LandlockOff, []string{"orcus-exec-wrap", "--landlock=off", "60000", "--", "bash", "-c", "id"}},
 	} {
 		got := wrappedExecArgv(req, tc.mode)
-		if len(got) == 0 || got[0] != "/usr/local/bin/artex-exec-wrap" {
+		if len(got) == 0 || got[0] != "/usr/local/bin/orcus-exec-wrap" {
 			t.Fatalf("mode %q: argv[0] = %q", tc.mode, got[0])
 		}
-		got[0] = "artex-exec-wrap"
+		got[0] = "orcus-exec-wrap"
 		if !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("mode %q: argv = %q, want %q", tc.mode, got, tc.want)
 		}
@@ -106,7 +106,7 @@ func TestApplyLandlockHint(t *testing.T) {
 		{name: "timeout", res: ExecResponse{ExitCode: 124, TimedOut: true, Stderr: "permission denied"}, mode: LandlockEnforce},
 		{name: "truncated stream", res: ExecResponse{ExitCode: 1, Truncated: true, Stderr: "permission denied"}, mode: LandlockEnforce},
 		{name: "unrelated failure", res: ExecResponse{ExitCode: 2, Stderr: "syntax error"}, mode: LandlockEnforce},
-		{name: "grant refused", res: ExecResponse{ExitCode: 126, Stderr: "artex-exec-wrap: refusing to run the command: invalid filesystem grant or policy failure: landlock: open /srv/example: permission denied"}, mode: LandlockEnforce},
+		{name: "grant refused", res: ExecResponse{ExitCode: 126, Stderr: "orcus-exec-wrap: refusing to run the command: invalid filesystem grant or policy failure: landlock: open /srv/example: permission denied"}, mode: LandlockEnforce},
 		{name: "stderr at the output cap", res: ExecResponse{ExitCode: 1, Stderr: strings.Repeat("x", MaxOutputBytes-len("permission denied")) + "permission denied"}, mode: LandlockEnforce},
 	}
 	for _, tc := range cases {
@@ -134,23 +134,23 @@ func TestApplyLandlockHint(t *testing.T) {
 	}
 	// A required-mode refusal is a startup failure, not a filesystem denial: the
 	// cause can itself be "operation not permitted", and the command never ran.
-	refused := ApplyLandlockHint(ExecResponse{ExitCode: 126, Stderr: "artex-exec-wrap: " + landlock.RefusedNotice + ": cannot enforce the filesystem policy (operation not permitted). Set ARTEX_LANDLOCK=enforce to run unconfined where the kernel cannot enforce it, or off to disable the policy."}, LandlockRequired)
+	refused := ApplyLandlockHint(ExecResponse{ExitCode: 126, Stderr: "orcus-exec-wrap: " + landlock.RefusedNotice + ": cannot enforce the filesystem policy (operation not permitted). Set ORCUS_LANDLOCK=enforce to run unconfined where the kernel cannot enforce it, or off to disable the policy."}, LandlockRequired)
 	if strings.Contains(refused.Stderr, "[sandbox]") {
 		t.Errorf("a required-mode refusal must not get a filesystem hint: %q", refused.Stderr)
 	}
 	// A command that ran unconfined because the host cannot enforce the policy
 	// must not get a policy hint at all.
-	degraded := ApplyLandlockHint(ExecResponse{ExitCode: 1, Stderr: "artex-exec-wrap: WARNING: " + landlock.DegradedNotice + " (landlock: not supported by this kernel); the command runs without filesystem confinement.\nls: cannot open '/boot': Permission denied"}, LandlockEnforce)
+	degraded := ApplyLandlockHint(ExecResponse{ExitCode: 1, Stderr: "orcus-exec-wrap: WARNING: " + landlock.DegradedNotice + " (landlock: not supported by this kernel); the command runs without filesystem confinement.\nls: cannot open '/boot': Permission denied"}, LandlockEnforce)
 	if strings.Contains(degraded.Stderr, "[sandbox]") {
 		t.Errorf("degraded execution must not get a policy hint: %q", degraded.Stderr)
 	}
 }
 
 // TestExecEnvCannotChangeThePolicy pins the "no widening on retry" contract at
-// the request boundary: a retried command may not smuggle ARTEX_LANDLOCK into
-// the exec, because every ARTEX_* name is a validation error.
+// the request boundary: a retried command may not smuggle ORCUS_LANDLOCK into
+// the exec, because every ORCUS_* name is a validation error.
 func TestExecEnvCannotChangeThePolicy(t *testing.T) {
-	for _, name := range []string{"ARTEX_LANDLOCK", "artex_landlock"} {
+	for _, name := range []string{"ORCUS_LANDLOCK", "orcus_landlock"} {
 		req := ExecRequest{Argv: []string{"id"}, Env: map[string]string{name: LandlockOff}}
 		err := ValidateExecRequest(&req)
 		if !errors.Is(err, ErrBadRequest) {
@@ -158,7 +158,7 @@ func TestExecEnvCannotChangeThePolicy(t *testing.T) {
 		}
 	}
 	// The panel-side filter must drop it as well, so it never reaches the runner.
-	if got := FilterPanelEnv([]string{"ARTEX_LANDLOCK=off", "PATH=/bin", "HOME=/home/exec"}); len(got) != 0 {
+	if got := FilterPanelEnv([]string{"ORCUS_LANDLOCK=off", "PATH=/bin", "HOME=/home/exec"}); len(got) != 0 {
 		t.Fatalf("FilterPanelEnv kept %v", got)
 	}
 }

@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/sandbox"
+	"github.com/Autumn-27/orcus/db"
+	"github.com/Autumn-27/orcus/intercept"
+	"github.com/Autumn-27/orcus/sandbox"
 	actool "github.com/Autumn-27/norma/tool"
 )
 

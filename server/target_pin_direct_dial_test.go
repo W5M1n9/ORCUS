@@ -5,8 +5,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/orcus/db"
+	"github.com/Autumn-27/orcus/intercept"
 )
 
 // The target fingerprint and asset enrichment dial the target themselves,

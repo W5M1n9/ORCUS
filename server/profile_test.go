@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/orcus/db"
 )
 
 // testPNG returns a small valid PNG.
@@ -83,7 +83,7 @@ func runProfileRoutes(t *testing.T, f *principalFixture) {
 		}
 		return tok
 	}
-	aliceTok, artexTok := issue(f.alice), issue(f.artex)
+	aliceTok, orcusTok := issue(f.alice), issue(f.orcus)
 
 	// call sends a request with alice's session and returns the status and
 	// the profile in the answer (zero when the answer is an error).
@@ -108,7 +108,7 @@ func runProfileRoutes(t *testing.T, f *principalFixture) {
 		return call("PATCH", "/api/me/profile", body, "application/json")
 	}
 
-	artexBefore := me(artexTok)
+	orcusBefore := me(orcusTok)
 	if got := me(aliceTok); got.DisplayName != "" || got.Avatar != "" {
 		t.Fatalf("a new user's profile = %+v, want no display name and no avatar", got)
 	}
@@ -122,12 +122,12 @@ func runProfileRoutes(t *testing.T, f *principalFixture) {
 	}
 
 	// Only the bearer token picks the user: an id or a name in the body is no
-	// field of the request, so it changes nothing, and ARTEX keeps its profile.
-	if code, p, raw := setName(`{"id":1,"user_id":1,"username":"ARTEX","display_name":"Alice B"}`); code != 200 || p.DisplayName != "Alice B" {
+	// field of the request, so it changes nothing, and ORCUS keeps its profile.
+	if code, p, raw := setName(`{"id":1,"user_id":1,"username":"ORCUS","display_name":"Alice B"}`); code != 200 || p.DisplayName != "Alice B" {
 		t.Fatalf("set display name with a spoofed user: status %d profile=%+v body=%s", code, p, raw)
 	}
-	if got := me(artexTok); got.DisplayName != artexBefore.DisplayName || got.Avatar != artexBefore.Avatar {
-		t.Errorf("ARTEX after alice's change = %+v, want %+v", got, artexBefore)
+	if got := me(orcusTok); got.DisplayName != orcusBefore.DisplayName || got.Avatar != orcusBefore.Avatar {
+		t.Errorf("ORCUS after alice's change = %+v, want %+v", got, orcusBefore)
 	}
 
 	// "" shows the username again.

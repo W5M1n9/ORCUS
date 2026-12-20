@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/orcus/db"
 )
 
 // --- proxy pool (#545) ---

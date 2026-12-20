@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/wire"
+	"github.com/Autumn-27/orcus/wire"
 	actool "github.com/Autumn-27/norma/tool"
 )
 

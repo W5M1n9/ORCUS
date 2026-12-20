@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Autumn-27/artex/sandbox"
+	"github.com/Autumn-27/orcus/sandbox"
 	"github.com/Autumn-27/norma/llm"
 )
 

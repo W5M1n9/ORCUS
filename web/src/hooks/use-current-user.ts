@@ -9,9 +9,9 @@ import { auth, type CurrentUser } from "@/lib/auth";
 
 const FALLBACK: CurrentUser = {
   id: "1",
-  name: "ARTEX",
+  name: "ORCUS",
   displayName: "",
-  username: "artex",
+  username: "orcus",
   email: "",
   avatar: "",
   role: "operator",

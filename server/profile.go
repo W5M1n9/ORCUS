@@ -7,7 +7,7 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/orcus/db"
 )
 
 // The profile of the signed-in user: display name and avatar. The routes are
