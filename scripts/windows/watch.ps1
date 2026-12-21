@@ -66,7 +66,7 @@ function Invoke-OrcusUpdate {
     if ($plan.proxy) { $build += 'orcus-egress-proxy' }
 
     Set-OrcusEnvValue 'ORCUS_REVISION' $Current
-    if ($build.Count -gt 0) {
+    if (@($build).Count -gt 0) {
         Write-OrcusLog ("HEAD $Previous -> $Current, building " + ($build -join ', ')) 'watcher.log'
         # Build every affected image before touching a running service. A failed
         # image remains pending and is retried on the next poll.
@@ -82,7 +82,7 @@ function Invoke-OrcusUpdate {
         if ($plan.runner -or $plan.worker -or $plan.proxy) { $restart += 'orcus-runner' }
         if ($plan.panel) { $restart += 'orcus' }
     }
-    if ($restart.Count -gt 0) {
+    if (@($restart).Count -gt 0) {
         Write-OrcusLog ('Restarting ' + ($restart -join ', ')) 'watcher.log'
         $restartArguments = @('up', '-d', '--no-deps', '--force-recreate') + $restart
         Invoke-OrcusCompose $restartArguments | Out-Null
@@ -113,7 +113,7 @@ try {
         Start-Sleep -Seconds $IntervalSeconds
         try {
             $changes = Get-OrcusWorktreeChanges
-            if ($changes.Count -gt 0) {
+            if (@($changes).Count -gt 0) {
                 Write-OrcusLog 'Skipped update because the worktree has uncommitted changes.' 'watcher.log'
                 continue
             }
