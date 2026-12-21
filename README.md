@@ -517,6 +517,12 @@ volumes, which overrides the built-in `/app/skills`.
 
 #### Docker Desktop on Windows and macOS
 
+Windows users can run the complete managed deployment with
+`[docs/windows-docker.md](docs/windows-docker.md)`. The PowerShell bootstrap
+creates a unique Compose project and named volumes, builds the sandbox images,
+creates the desktop shortcut, and starts the local-HEAD watcher. The shortcut
+opens `http://127.0.0.1:17887` after the health endpoint is ready.
+
 Docker Desktop runs containers inside a Linux VM and serves the project's `./data`, `./keys` and
 `./skills` host directories into the container as bind mounts the server cannot lock down. The
 agent-isolation self-test (the fail-closed privilege drop) then refuses to start, so the `orcus`

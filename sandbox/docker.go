@@ -852,18 +852,19 @@ func (b *DockerBackend) reclaimNameHolder(ctx context.Context, name string, spec
 	return info.ID, errReclaimName
 }
 
-// mountPair is one mount of the runner's own container. Type is the Docker mount
-// type ("bind", "volume", "tmpfs"); only a bind maps a real host path, so callers
-// that resolve a host path from a destination must require Type == "bind".
+// mountPair is one mount of the runner's own container. Docker includes Name for
+// named volumes and Source for the backing path. Some engines omit a volume
+// Source, so callers can resolve Name through the volume API when needed.
 type mountPair struct {
 	Source      string `json:"Source"`
 	Destination string `json:"Destination"`
 	Type        string `json:"Type"`
+	Name        string `json:"Name"`
 }
 
 // selfMounts inspects the runner's own container (by hostname) via the Docker API
-// and returns its bind mounts. It returns nil when not running in a container or on
-// any API error, so callers fall back to their configured paths.
+// and returns its mounts. It returns nil when not running in a container or on any
+// API error, so callers fall back to their configured paths.
 func (b *DockerBackend) selfMounts(ctx context.Context) []mountPair {
 	hostname, err := os.Hostname()
 	if err != nil || hostname == "" {
@@ -886,18 +887,59 @@ func (b *DockerBackend) selfMounts(ctx context.Context) []mountPair {
 	return info.Mounts
 }
 
-// hostPathForDest returns the host Source of the runner's own bind mount whose
-// Destination equals dest (cleaned), or "" if there is none. Only bind mounts are
-// considered: a volume or tmpfs Source is not a host path the daemon would bind the
-// same way for a worker.
+// hostPathForDest returns a daemon-visible host path for the runner's mount at
+// dest. Bind mounts and Docker's container-inspect response usually carry that
+// path in Source. When a volume response only carries Name, resolve it through
+// the volume API and append the destination's relative path when the volume is
+// mounted at an ancestor.
 func (b *DockerBackend) hostPathForDest(ctx context.Context, dest string) string {
 	clean := filepath.Clean(dest)
 	for _, m := range b.selfMounts(ctx) {
-		if m.Type == "bind" && filepath.Clean(m.Destination) == clean && m.Source != "" {
-			return m.Source
+		mountDest := filepath.Clean(m.Destination)
+		rel, err := filepath.Rel(mountDest, clean)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		var source string
+		switch m.Type {
+		case "bind":
+			source = m.Source
+		case "volume":
+			if filepath.IsAbs(m.Source) {
+				source = m.Source
+			} else if m.Name != "" {
+				source = b.volumeMountpoint(ctx, m.Name)
+			}
+		}
+		if source != "" {
+			return filepath.Clean(filepath.Join(source, rel))
 		}
 	}
 	return ""
+}
+
+// volumeMountpoint asks the Docker daemon for the host path backing a named
+// volume. Docker Desktop returns a Linux VM path here, which is exactly the
+// path the same daemon expects in a worker bind specification.
+func (b *DockerBackend) volumeMountpoint(ctx context.Context, name string) string {
+	resp, err := b.dockerDo(ctx, http.MethodGet, "/volumes/"+url.PathEscape(name), nil)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	var volume struct {
+		Mountpoint string `json:"Mountpoint"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&volume) != nil {
+		return ""
+	}
+	if volume.Mountpoint == "" || !filepath.IsAbs(volume.Mountpoint) {
+		return ""
+	}
+	return filepath.Clean(volume.Mountpoint)
 }
 
 func (b *DockerBackend) resolveHostWorkspaceRoot(ctx context.Context) string {
@@ -946,6 +988,9 @@ func (b *DockerBackend) resolveHostAuditRoot(ctx context.Context) string {
 //     actually discovered on the host (differs from the in-container path);
 //  4. "" when nothing locates it -- the default-deny allowlist already refuses every
 //     extra bind, and an in-container path would not be a host path.
+//
+// The Docker Desktop deployment supplies an explicit ORCUS_HOST_KEYS_ROOT because
+// its data and keys volumes have independent daemon mountpoints.
 func (b *DockerBackend) resolveHostKeysRoot(ctx context.Context) string {
 	if cur := b.hostRoot(&b.cfg.HostKeysRoot); filepath.IsAbs(cur) && cur != b.cfg.KeysRoot {
 		return cur

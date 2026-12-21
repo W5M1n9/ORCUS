@@ -1,46 +1,78 @@
-# Docker Desktop overlay for Windows and macOS. Layer it over the base file:
+# Docker Desktop overlay for the complete ORCUS sandbox.
 #
-#   docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d --build
+# The base compose file uses host bind mounts for native Linux installations.
+# Docker Desktop runs those binds through a VM-backed filesystem, which makes
+# the agent isolation self-test fail because ownership and mode changes are not
+# enforced. This overlay replaces every persistent ORCUS directory with a
+# Docker-managed volume and keeps the panel and runner on the same data volume.
 #
-# or, with the published image:
-#
-#   docker compose -f docker-compose.ghcr.yml -f docker-compose.desktop.yml up -d
-#
-# Why this exists: on a VM-backed Docker host the agent-isolation self-test
-# (the fail-closed privilege drop, PR #510) refuses to start when /app/data,
-# /app/keys and /app/skills are HOST bind mounts, so the container crash-loops
-# at startup with "self-test failed ... Bash can create files in /app/data ...".
-# At startup the server runs as root and chowns/chmods those paths so the
-# uid-10001 agent executor cannot write to them; on Docker Desktop it cannot:
-#   - Windows/WSL forces the bind mount world-writable (0777) and ignores
-#     chown/chmod, so the self-test's "writable by others" check trips.
-#   - macOS serves the mount as a "fakeowner" filesystem that reports
-#     root:root 0755 inside the container but does not enforce it, so uid 10001
-#     can still create files. (This is also why the `chmod -R go-w` workaround
-#     from #549 helps on WSL but does nothing on a Mac.)
-#
-# This overlay swaps those three host bind mounts for Docker-managed named
-# volumes, which live inside the Docker VM's own filesystem where the server's
-# chown/chmod take effect, so isolation stays ENABLED (no -dev-insecure-no-isolation).
-# The default docker-compose.yml is left untouched, so native-Linux installs,
-# where host bind mounts work, keep their ./data, ./keys and ./skills directories.
-#
-# Named volumes persist across rebuilds. /app/skills is seeded from the image's
-# baked skills the first time the volume is created; later image skill updates do
-# not overwrite it. Inspect or refresh the volumes from the host with, e.g.:
-#   docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp orcus:/app/data ./data
-#   docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./skills/. orcus:/app/skills
+# Compose 2.24 or newer is required for !override. It replaces the base volume
+# arrays instead of merging a host bind and a named volume at the same target.
+# Never remove named volumes during an update. They contain the database, task
+# records, audit logs, keys, and installed skills.
+
 services:
+  postgres:
+    volumes: !override
+      - pgdata:/var/lib/postgresql/data
+
   orcus:
-    # Overrides the base orcus bind mounts by container path: these three named
-    # volumes replace ./data, ./keys and ./skills. pgdata and everything else are
-    # inherited from the base file unchanged.
-    volumes:
+    image: ${ORCUS_PANEL_IMAGE:-orcus-panel:local}
+    build:
+      args:
+        GOPROXY: ${ORCUS_GOPROXY:-https://goproxy.cn,direct}
+    volumes: !override
       - data:/app/data
       - keys:/app/keys
       - skills:/app/skills
 
+  orcus-runner:
+    image: ${ORCUS_RUNNER_IMAGE:-orcus-runner:local}
+    build:
+      args:
+        GOPROXY: ${ORCUS_GOPROXY:-https://goproxy.cn,direct}
+    # The runner and panel see the exact same /app/data volume. The runner
+    # resolves its Docker Desktop volume mountpoint before creating a worker,
+    # so the Docker daemon binds the task directory from this volume rather than
+    # a Windows host directory.
+    volumes: !override
+      - ${ORCUS_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
+      - data:/app/data
+    environment:
+      ORCUS_HOST_WORKSPACE_ROOT: ${ORCUS_HOST_WORKSPACE_ROOT:-/app/data/tasks}
+      ORCUS_HOST_AUDIT_ROOT: ${ORCUS_HOST_AUDIT_ROOT:-/app/data/egress-audit}
+      ORCUS_HOST_KEYS_ROOT: ${ORCUS_HOST_KEYS_ROOT:-}
+
+  orcus-worker:
+    image: ${ORCUS_WORKER_IMAGE:-orcus-worker:local}
+    build:
+      args:
+        GOPROXY: ${ORCUS_GOPROXY:-https://goproxy.cn,direct}
+
+  orcus-egress-proxy:
+    image: ${ORCUS_EGRESS_PROXY_IMAGE:-orcus-egress-proxy:local}
+    build:
+      args:
+        GOPROXY: ${ORCUS_GOPROXY:-https://goproxy.cn,direct}
+
 volumes:
   data:
+    name: ${ORCUS_DATA_VOLUME:-${COMPOSE_PROJECT_NAME:-orcus}_data}
   keys:
+    name: ${ORCUS_KEYS_VOLUME:-${COMPOSE_PROJECT_NAME:-orcus}_keys}
   skills:
+    name: ${ORCUS_SKILLS_VOLUME:-${COMPOSE_PROJECT_NAME:-orcus}_skills}
+  pgdata:
+    name: ${ORCUS_PGDATA_VOLUME:-${COMPOSE_PROJECT_NAME:-orcus}_pgdata}
+
+networks:
+  runner-net:
+    name: ${ORCUS_RUNNER_NET:-${COMPOSE_PROJECT_NAME:-orcus}_runner}
+    internal: true
+  egress-net:
+    name: ${ORCUS_EGRESS_NET:-${COMPOSE_PROJECT_NAME:-orcus}_egress}
+    driver: bridge
+  capture-net:
+    name: ${ORCUS_CAPTURE_NET:-${COMPOSE_PROJECT_NAME:-orcus}_capture}
+    driver: bridge
+    internal: true

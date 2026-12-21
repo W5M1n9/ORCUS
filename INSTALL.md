@@ -77,6 +77,17 @@ curl -sS http://127.0.0.1:8787/api/health
 
 ### Docker Desktop on Windows and macOS
 
+For the managed Windows flow, run
+
+```powershell
+.\scripts\windows\bootstrap.ps1
+```
+
+This creates isolated named volumes and a desktop `ORCUS.lnk` shortcut. Later
+starts use `start.ps1`, while the hidden watcher handles commits already pulled
+into the local worktree. See [the Windows deployment guide](docs/windows-docker.md)
+for backup and update behavior.
+
 Docker Desktop serves host bind mounts in a way that defeats the agent isolation self-test, so the
 `orcus` container can restart in a loop with `self-test failed`. Layer the named-volume file:
 

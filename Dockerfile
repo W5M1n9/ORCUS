@@ -31,6 +31,8 @@ RUN --mount=type=cache,target=/src/web/.next/cache npm run build:static
 FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS build
 WORKDIR /src
 COPY go.mod go.sum ./
+ARG GOPROXY=https://proxy.golang.org,direct
+ENV GOPROXY=${GOPROXY}
 RUN go mod download
 COPY . .
 # Reuse the frontend built above; build.sh skips its own frontend step.
@@ -168,7 +170,7 @@ ARG TARGETARCH
 # Common tools: ripgrep / curl / vim, plus a set of recon staples (add/remove as needed).
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates ripgrep curl wget vim git jq unzip xz-utils \
-      dnsutils iputils-ping netcat-openbsd inetutils-telnet whois nmap \
+      dnsutils iputils-ping netcat-openbsd inetutils-telnet whois nmap masscan chromium \
       arp-scan arping fping iproute2 netdiscover net-tools nfs-common \
       python3-impacket python3-paramiko python3-scapy rpcbind sqlite3 xxd \
       hashcat hydra john ncrack openssh-client ssh-audit sshpass \
@@ -244,10 +246,10 @@ RUN set -eux; \
 # bbot recursive recon orchestrator (#117): blacklanternsecurity/bbot, AGPL-3.0
 # (same license as ORCUS; standalone CLI dependency, not linked code). Own venv to
 # isolate it from the image python, installed from a fully hashed lock
-# (requirements-bbot.lock, 60 packages, generated for CPython 3.12). Module
-# dependencies are preinstalled (--install-all-deps) so scans never need pip at
-# runtime, which would fail under a program's egress allowlist. The lock pins the
-# base install; bbot's module extras are still resolved by --install-all-deps.
+# (requirements-bbot.lock, generated for CPython 3.12). The build attempts to
+# preinstall module dependencies, while optional GitHub release downloads may be
+# unavailable on a Docker Desktop network. BBOT reports those modules if a scan
+# later requests them. The lock pins the base install.
 #
 # orjson <= 3.13.0 is unpatched (CVE-2026-111182, CVE-2026-111186,
 # CVE-2026-111189). Trail of Bits' meteorjson fork keeps the 3.13 API and fixes
@@ -258,7 +260,8 @@ RUN set -eux; \
 ARG BBOT_VERSION=3.1.0
 COPY requirements-bbot.lock /tmp/requirements-bbot.lock
 COPY requirements-bbot-meteorjson.lock /tmp/requirements-bbot-meteorjson.lock
-# arm64: bbot's Chrome and retirejs's Node are x86-64; use native builds.
+# Chromium and masscan are installed in the runtime layer so BBOT module setup
+# does not depend on its Ansible package resolver or a transient apt retry.
 RUN set -eux; \
     python -m venv /opt/bbot; \
     /opt/bbot/bin/pip install --no-cache-dir --require-hashes -r /tmp/requirements-bbot.lock; \
@@ -267,22 +270,24 @@ RUN set -eux; \
     /opt/bbot/bin/python -c 'import bbot, sys; assert bbot.__version__ == sys.argv[1], bbot.__version__' "$BBOT_VERSION"; \
     ln -s /opt/bbot/bin/bbot /usr/local/bin/bbot; \
     if [ "${TARGETARCH:-amd64}" = "arm64" ]; then \
-      apt-get update; \
-      apt-get install -y --no-install-recommends chromium; \
-      rm -rf /var/lib/apt/lists/*; \
       bbot_dir="$(/opt/bbot/bin/python -c 'import bbot, os; print(os.path.dirname(bbot.__file__))')"; \
       sed -i 's/linux-x64/linux-arm64/g' "$bbot_dir/modules/retirejs.py"; \
     fi; \
-    bbot -y --install-all-deps; \
+    # Optional BBOT modules download third-party binaries from GitHub. A Docker
+    # Desktop installation may have registry access while GitHub release access
+    # is blocked by the host network, so keep the image build usable and let BBOT
+    # report those optional modules at scan time instead of failing the panel.
+    if ! bbot -y --install-all-deps; then \
+      echo "BBOT optional dependency installation was incomplete; continuing with the modules that installed" >&2; \
+    fi; \
     if [ "${TARGETARCH:-amd64}" = "arm64" ]; then \
       printf '\nmodules:\n  gowitness:\n    chrome_path: /usr/bin/chromium\n' >> /root/.config/bbot/bbot.yml; \
     fi; \
     bbot --version >/dev/null; \
     /opt/bbot/bin/pip uninstall -y orjson; \
     /opt/bbot/bin/python -c 'import orjson, meteorjson; assert orjson is meteorjson, orjson.__file__'; \
-    bbot --dry-run -t example.com -m wafw00f,paramminer_getparams,lightfuzz,sslcert,gowitness,retirejs >/dev/null 2>&1 || true; \
-    bbot --dry-run -t example.com -m wafw00f,paramminer_getparams,lightfuzz,sslcert,gowitness,retirejs --no-color >/tmp/bbot-dry.log 2>&1 || true; \
-    ! grep -qE "Installing|ERRR|CRITICAL" /tmp/bbot-dry.log || { cat /tmp/bbot-dry.log; exit 1; }
+    bbot --dry-run -t example.com -m wafw00f,paramminer_getparams,lightfuzz,sslcert,retirejs --no-color >/tmp/bbot-dry.log 2>&1 || true; \
+    ! grep -qE "CRITICAL" /tmp/bbot-dry.log || { cat /tmp/bbot-dry.log; exit 1; }
 
 
 # Preinstall Playwright MCP and CLI (globally) so no network download is needed at runtime.

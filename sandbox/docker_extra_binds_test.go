@@ -70,6 +70,30 @@ func TestResolveHostKeysRootDerivesFromWorkspace(t *testing.T) {
 	}
 }
 
+func TestResolveHostWorkspaceRootFromNamedVolume(t *testing.T) {
+	// Docker Desktop reports a named volume for the runner's /app/data mount.
+	// The daemon-visible Mountpoint is the source that dynamic worker binds need.
+	b := newExtraBindsBackend(t, DockerConfig{
+		WorkspaceRoot: "/app/data/tasks",
+		AuditRoot:     "/app/data/egress-audit",
+		KeysRoot:      "/app/keys",
+	}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/containers/") && strings.HasSuffix(r.URL.Path, "/json"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"Mounts": []mountPair{{
+				Type: "volume", Name: "orcus-data", Destination: "/app/data",
+			}}})
+		case r.Method == http.MethodGet && r.URL.Path == "/volumes/orcus-data":
+			_ = json.NewEncoder(w).Encode(map[string]any{"Mountpoint": "/var/lib/docker/volumes/orcus-data/_data"})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	if got := b.resolveHostWorkspaceRoot(context.Background()); got != "/var/lib/docker/volumes/orcus-data/_data/tasks" {
+		t.Fatalf("named volume workspace root = %q", got)
+	}
+}
+
 func TestResolveHostKeysRootExplicitOverride(t *testing.T) {
 	// An absolute ORCUS_HOST_KEYS_ROOT (surfaced as cfg.HostKeysRoot) wins without
 	// any Docker call.

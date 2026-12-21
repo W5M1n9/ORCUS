@@ -80,3 +80,7 @@ benchmark-results/
 
 # ignore local docker compose override
 /docker-compose.override.yml
+
+# Windows Docker Desktop deployment state and logs (persistent data remains in
+# Docker named volumes, while these files are local control-plane metadata).
+/.orcus/
