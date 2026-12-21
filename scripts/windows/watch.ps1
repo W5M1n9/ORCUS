@@ -137,7 +137,8 @@ try {
             Write-OrcusLog "Update complete at $current" 'watcher.log'
         }
         catch {
-            Write-OrcusLog ("Update failed, current services were left running: " + $_.Exception.Message) 'watcher.log'
+            $details = $_ | Format-List * -Force | Out-String
+            Write-OrcusLog ("Update failed, current services were left running: " + $_.Exception.Message + "`n" + $_.ScriptStackTrace + "`n" + $details) 'watcher.log'
         }
     }
 }
