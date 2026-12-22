@@ -8,7 +8,30 @@ function Get-OrcusHead {
 }
 
 function Get-OrcusWorktreeChanges {
-    return @(git -C (Get-OrcusRoot) status --porcelain --untracked-files=normal 2>$null)
+    $localStatePrefixes = @(
+        '.env',
+        '.orcus/',
+        'backups/',
+        'data/',
+        'keys/'
+    )
+    $changes = @()
+    foreach ($entry in @(git -C (Get-OrcusRoot) status --porcelain --untracked-files=normal 2>$null)) {
+        $line = [string]$entry
+        if (-not $line.Trim()) {
+            continue
+        }
+        $path = if ($line.Length -gt 3) { $line.Substring(3).Trim() } else { $line.Trim() }
+        $path = $path.Replace('\', '/')
+        if ($path.StartsWith('./')) {
+            $path = $path.Substring(2)
+        }
+        if ($localStatePrefixes | Where-Object { $path -eq $_.TrimEnd('/') -or $path.StartsWith($_) }) {
+            continue
+        }
+        $changes += $line
+    }
+    return $changes
 }
 
 function Get-OrcusUpdatePlan {
@@ -20,9 +43,13 @@ function Get-OrcusUpdatePlan {
         worker = $false
         proxy = $false
         compose = $false
+        watcher = $false
     }
     foreach ($file in $Files) {
         $path = $file.Replace('\', '/').Trim()
+        if ($path -match '^scripts/windows/[^/]+\.ps1$') {
+            $plan.watcher = $true
+        }
         if ($path -match '^docker-compose.*\.ya?ml$') {
             $plan.compose = $true
         }
@@ -91,6 +118,7 @@ function Invoke-OrcusUpdate {
     else {
         Write-OrcusLog "HEAD $Previous -> $Current, no image or service changes" 'watcher.log'
     }
+    return $plan
 }
 
 $lock = New-OrcusLock 'watch'
@@ -128,13 +156,22 @@ try {
                 continue
             }
             try {
-                Invoke-OrcusUpdate -Previous $previous -Current $current
+                $plan = Invoke-OrcusUpdate -Previous $previous -Current $current
             }
             finally {
                 $operationLock.Dispose()
             }
             Set-Content -LiteralPath $headFile -Value $current -Encoding ASCII
             Write-OrcusLog "Update complete at $current" 'watcher.log'
+            if ($plan.watcher) {
+                Write-OrcusLog 'Watcher scripts changed, starting the updated watcher.' 'watcher.log'
+                if ($lock) {
+                    $lock.Dispose()
+                    $lock = $null
+                }
+                Start-OrcusWatcher -IntervalSeconds $IntervalSeconds
+                exit 0
+            }
         }
         catch {
             $details = $_ | Format-List * -Force | Out-String

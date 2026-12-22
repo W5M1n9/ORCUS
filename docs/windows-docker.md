@@ -40,6 +40,11 @@ for every build to succeed, and then recreates the related services. A failed
 build leaves the current services running and records the error in
 `.orcus\windows\watcher.log`.
 
+The watcher treats `.env`, `.orcus`, `backups`, `data`, and `keys` as local
+runtime state even when an older checkout does not ignore those paths yet. If a
+pull changes a Windows control script, the watcher starts the new script and
+exits its old process after the update is complete.
+
 Do not use `docker compose down -v`. Named volumes contain task records, audit
 files, PostgreSQL data, keys, and installed skills.
 

@@ -274,9 +274,12 @@ function Wait-OrcusHealth {
 }
 
 function Start-OrcusWatcher {
+    param([int] $IntervalSeconds = 30)
+
     $scriptPath = Join-Path $PSScriptRoot 'watch.ps1'
     Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @(
-        '-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $scriptPath
+        '-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $scriptPath,
+        '-IntervalSeconds', [string]$IntervalSeconds
     ) | Out-Null
 }
 
