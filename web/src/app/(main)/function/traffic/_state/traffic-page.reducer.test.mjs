@@ -92,9 +92,9 @@ test("detail lifecycle: loading resets the tab, stream exchanges open on Stream"
   assert.equal(s.inspector.tab, "stream");
   assert.equal(s.inspector.loading, false);
   const plain = reduce([{ type: "detailLoadStarted" }, { type: "detailLoaded", detail: { req: "r", resp: "" } }]);
-  assert.equal(plain.inspector.tab, "request");
+  assert.equal(plain.inspector.tab, "exchange");
   const cleared = reduce([{ type: "inspectorChanged", patch: { tab: "response" } }, { type: "detailCleared" }], s);
-  assert.equal(cleared.inspector.tab, "request");
+  assert.equal(cleared.inspector.tab, "exchange");
   assert.equal(cleared.inspector.detail, null);
 });
 

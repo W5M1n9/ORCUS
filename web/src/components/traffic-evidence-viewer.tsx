@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { toast } from "sonner";
 
+import { HttpExchangeWorkbench } from "@/components/http-exchange-workbench";
 import { HttpCodeBlock } from "@/components/http-code-block";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -175,18 +176,7 @@ export function CapturedTrafficViewer({ id, onClose }: { id: string | null; onCl
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : detail ? (
-          <Tabs defaultValue="request">
-            <TabsList>
-              <TabsTrigger value="request">{t("Request")}</TabsTrigger>
-              <TabsTrigger value="response">{t("Response")}</TabsTrigger>
-            </TabsList>
-            <TabsContent value="request">
-              <HttpCodeBlock raw={detail.req} />
-            </TabsContent>
-            <TabsContent value="response">
-              <HttpCodeBlock raw={detail.resp} />
-            </TabsContent>
-          </Tabs>
+          <HttpExchangeWorkbench request={detail.req} response={detail.resp} />
         ) : (
           <Skeleton className="h-56 w-full" />
         )}

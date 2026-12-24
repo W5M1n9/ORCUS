@@ -25,6 +25,26 @@ func TestNormalizeAndroidPackage(t *testing.T) {
 	}
 }
 
+func TestNormalizeAppBundleID(t *testing.T) {
+	appID := "wx" + strings.Repeat("0", 16)
+	for _, tc := range []struct{ raw, want string }{
+		{appID, appID},
+		{" WX" + strings.Repeat("0", 16) + " ", appID},
+		{"touristappid", "touristappid"},
+		{"com.example.lab", "com.example.lab"},
+	} {
+		got, err := NormalizeAppBundleID(tc.raw)
+		if err != nil || got != tc.want {
+			t.Errorf("NormalizeAppBundleID(%q) = %q, %v; want %q", tc.raw, got, err, tc.want)
+		}
+	}
+	for _, bad := range []string{"wx1234", "wx0123456789abcdeg", "com..example"} {
+		if _, err := NormalizeAppBundleID(bad); err == nil {
+			t.Errorf("NormalizeAppBundleID(%q) = nil error", bad)
+		}
+	}
+}
+
 func TestAppScopeAndHostScopePG(t *testing.T) {
 	d, err := Open(testDSN(t))
 	if err != nil {
@@ -93,6 +113,43 @@ func TestAppScopeAndHostScopePG(t *testing.T) {
 	}
 	if ok, err := d.Assets().HostInDeclaredScope(other.ID, "auto.only.test"); err != nil || ok {
 		t.Fatalf("auto-only host in declared scope = %v, %v; want false", ok, err)
+	}
+}
+
+func TestIngestWeChatMiniProgramSurfaceCellsPG(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		SkipPGUnavailable(t, err)
+	}
+	defer d.Close()
+	appID := "wx" + strings.Repeat("0", 16)
+	task, err := d.CreateTaskWithOptions("Mini Program surface", "seed Mini Program coverage", TaskCreateOptions{
+		TaskMode:        TaskModeCoverage,
+		CoverageProfile: "wechat_miniapp",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.DeleteTask(task.ID)
+	if _, err := d.Assets().AddOperatorScope(task.ID, "app", appID, "Mini Program app root"); err != nil {
+		t.Fatal(err)
+	}
+	cells := []AppFrontierCell{
+		{Surface: "wechat:" + appID + "/pages/home/index", Vector: "page", RiskArea: "miniapp_route_auth", Actor: "miniapp:user"},
+		{Surface: "wechat:" + appID, Vector: "api:request", RiskArea: "miniapp_api_auth", Actor: "miniapp:user"},
+		{Surface: "wechat:" + appID, Vector: "static:secrets", RiskArea: "miniapp_secret", Actor: "miniapp:user"},
+	}
+	added, ledgerAdded, capped, err := d.Assets().IngestAppSurfaceCells(task.ID, appID, cells, "miniapp_surface.json sha256="+strings.Repeat("a", 64), false)
+	if err != nil || added != len(cells) || ledgerAdded != len(cells) || capped {
+		t.Fatalf("IngestAppSurfaceCells added=%d ledger=%d capped=%t err=%v", added, ledgerAdded, capped, err)
+	}
+	report, err := d.Assets().CoverageFrontierSummary(task.ID, 10)
+	if err != nil || report.TotalCount != len(cells) || report.DeviceOpenCount != 0 {
+		t.Fatalf("Mini Program frontier report=%+v err=%v", report, err)
+	}
+	added, ledgerAdded, capped, err = d.Assets().IngestAppSurfaceCells(task.ID, appID, cells, "miniapp_surface.json sha256="+strings.Repeat("a", 64), false)
+	if err != nil || added != 0 || ledgerAdded != 0 || capped {
+		t.Fatalf("repeat IngestAppSurfaceCells added=%d ledger=%d capped=%t err=%v", added, ledgerAdded, capped, err)
 	}
 }
 

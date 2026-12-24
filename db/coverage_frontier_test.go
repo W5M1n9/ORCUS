@@ -2,6 +2,7 @@ package db
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -77,6 +78,26 @@ func TestAndroidCoverageProfileClasses(t *testing.T) {
 		if !got[want] {
 			t.Errorf("android_apk profile missing %q: %v", want, classes)
 		}
+	}
+}
+
+func TestWeChatMiniProgramCoverageProfileClasses(t *testing.T) {
+	_, _, classes, err := NormalizeTaskModeAndCoverage("coverage", "wechat_miniapp", nil)
+	if err != nil {
+		t.Fatalf("wechat_miniapp profile failed: %v", err)
+	}
+	for _, want := range []string{"miniapp_route_auth", "miniapp_api_auth", "miniapp_storage", "miniapp_privacy", "miniapp_webview", "miniapp_update", "miniapp_secret", "route_discovery", "authn_authz", "idor_bola", "injection", "ssrf", "business_logic", "misconfig"} {
+		if !slices.Contains(classes, want) {
+			t.Errorf("wechat_miniapp profile missing %q: %v", want, classes)
+		}
+	}
+}
+
+func TestWithoutMiniProgramOnlyRiskAreas(t *testing.T) {
+	in := []string{"miniapp_api_auth", "route_discovery", "miniapp_secret", "ssrf"}
+	want := []string{"route_discovery", "ssrf"}
+	if got := withoutMiniProgramOnlyRiskAreas(in); !slices.Equal(got, want) {
+		t.Fatalf("withoutMiniProgramOnlyRiskAreas(%v) = %v, want %v", in, got, want)
 	}
 }
 

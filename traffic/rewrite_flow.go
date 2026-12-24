@@ -459,9 +459,19 @@ func (s *sink) Request(f *mproxy.Flow) {
 	}
 	// Strip the internal replay bypass header unconditionally before forwarding
 	// or running rules; honour it only when its value matches a registered nonce.
-	if nonce, present := takeReplayNonce(f.Request.Header); present && consumeReplayNonce(nonce) {
-		s.bypass.Store(keyOf(f), struct{}{})
-		return
+	if nonce, present := takeReplayNonce(f.Request.Header); present {
+		if recorded := consumeReplayNonce(nonce); recorded != nil {
+			key := keyOf(f)
+			s.replays.Store(key, recorded)
+			if done := f.Done(); done != nil {
+				go func() {
+					<-done
+					s.replays.CompareAndDelete(key, recorded)
+				}()
+			}
+			s.bypass.Store(keyOf(f), struct{}{})
+			return
+		}
 	}
 	if s.t.bypassRewritesForFlow(f) {
 		s.bypass.Store(keyOf(f), struct{}{})
@@ -522,8 +532,14 @@ func (s *sink) Response(f *mproxy.Flow) {
 		}
 		return
 	}
+	record := func() {
+		id := s.t.record(f)
+		if captured, ok := s.replays.LoadAndDelete(keyOf(f)); ok {
+			captured.(chan string) <- id
+		}
+	}
 	if _, bypassed := s.bypass.LoadAndDelete(keyOf(f)); bypassed {
-		s.t.record(f)
+		record()
 		return
 	}
 	snap := s.t.snaps.take(keyOf(f))
@@ -534,7 +550,7 @@ func (s *sink) Response(f *mproxy.Flow) {
 		hooks = snap.hooks
 	}
 	if snap == nil && set.Len(rewrite.PhaseResponse) == 0 && hooks.Len(rewrite.PhaseResponse) == 0 {
-		s.t.record(f)
+		record()
 		return
 	}
 	rq, lines := originalRequest(f, snap)
@@ -544,7 +560,10 @@ func (s *sink) Response(f *mproxy.Flow) {
 		Response: rewrite.Response{Status: rs.status, Header: rs.header, Body: rs.body},
 		IsBinary: rulesIsBinary,
 	})
-	s.t.recordViews(rq, rs, append(lines, res.Lines...), s.t.takeFlowTaskID(f), s.t.takeFlowDurationMs(f))
+	id := s.t.recordViews(rq, rs, append(lines, res.Lines...), s.t.takeFlowTaskID(f), s.t.takeFlowDurationMs(f))
+	if captured, ok := s.replays.LoadAndDelete(keyOf(f)); ok {
+		captured.(chan string) <- id
+	}
 	if res.Changed {
 		f.Response.StatusCode, f.Response.Header, f.Response.Body = res.Response.Status, res.Response.Header, res.Response.Body
 	}

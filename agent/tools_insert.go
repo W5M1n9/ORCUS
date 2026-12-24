@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
+	actool "github.com/Autumn-27/norma/tool"
 	"github.com/Autumn-27/orcus/db"
 	"github.com/Autumn-27/orcus/enrich"
-	actool "github.com/Autumn-27/norma/tool"
 )
 
 // assetInterceptCandidates extracts the domain/IP/URL candidate strings of an
@@ -794,6 +794,9 @@ func (t *ToolSet) WorkerTools() []actool.CoreTool {
 		// Android APK static surface JSON: app asset, scoped hosts, intel facts
 		// and declared-app frontier candidates.
 		t.ingestAndroidSurface(),
+		// WeChat Mini Program package surface JSON: app asset, scoped endpoints
+		// and declared-app frontier candidates.
+		t.ingestMiniProgramSurface(),
 		// Task credentials (#3): reuse user-declared test accounts, record
 		// self-registered ones so they are not forgotten.
 		t.saveTaskCredential(), t.listTaskCredentials(),

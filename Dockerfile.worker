@@ -38,18 +38,21 @@ COPY sandbox/ ./sandbox/
 COPY internal/managementnet/ ./internal/managementnet/
 COPY internal/clihelp/ ./internal/clihelp/
 COPY android/ ./android/
+COPY miniprogram/ ./miniprogram/
 COPY cmd/orcus-exec-wrap/ ./cmd/orcus-exec-wrap/
 COPY cmd/orcus-nmap/ ./cmd/orcus-nmap/
 COPY cmd/orcus-adb-relay/ ./cmd/orcus-adb-relay/
 COPY cmd/orcus-adb-broker/ ./cmd/orcus-adb-broker/
 COPY cmd/orcus-adb/ ./cmd/orcus-adb/
 COPY cmd/orcus-android-surface/ ./cmd/orcus-android-surface/
+COPY cmd/orcus-miniprogram-surface/ ./cmd/orcus-miniprogram-surface/
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/orcus-exec-wrap ./cmd/orcus-exec-wrap \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/orcus-nmap ./cmd/orcus-nmap \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/orcus-adb-relay ./cmd/orcus-adb-relay \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/orcus-adb-broker ./cmd/orcus-adb-broker \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/adb ./cmd/orcus-adb \
- && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/orcus-android-surface ./cmd/orcus-android-surface
+ && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/orcus-android-surface ./cmd/orcus-android-surface \
+ && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/orcus-miniprogram-surface ./cmd/orcus-miniprogram-surface
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 ARG TARGETARCH
@@ -65,7 +68,7 @@ RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
       bash ca-certificates curl dnsutils git iputils-ping jq netcat-openbsd \
-      nmap openssh-client perl python3 procps tmux; \
+      nmap openssh-client perl python3 python3-requests procps tmux; \
     rm -rf /var/lib/apt/lists/*; \
     groupadd -g 10001 exec; \
     useradd -u 10001 -g 10001 -d /home/exec -m -s /bin/bash exec; \

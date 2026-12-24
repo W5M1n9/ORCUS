@@ -4,7 +4,7 @@
 export type TaskStatus = "created" | "queued" | "running" | "paused" | "done" | "failed" | "timeout";
 export type EngineMode = "exploring" | "paused" | "stalled" | "idle";
 export type TaskMode = "goal" | "coverage";
-export type CoverageProfile = "web_api" | "auth_access" | "recon_surface" | "android_apk";
+export type CoverageProfile = "web_api" | "auth_access" | "recon_surface" | "android_apk" | "wechat_miniapp";
 
 export interface Task {
   id: string;
@@ -983,6 +983,7 @@ export interface TrafficExchange {
   status: number;
   content_type: string;
   resp_len: number;
+  task_id?: string;
   rewritten?: boolean;
 }
 
@@ -1004,6 +1005,7 @@ export interface TrafficHARImportResult {
   imported: number;
   skipped: number;
   failed: number;
+  task_id?: string;
   truncated?: boolean;
   errors?: TrafficHARImportError[];
 }
@@ -1017,6 +1019,7 @@ export interface TrafficHARExportMeta {
 
 export interface TrafficResp {
   enabled: boolean;
+  capture_ready?: boolean;
   proxy?: string;
   count?: number; // global total (unfiltered)
   total?: number; // rows matching the current filter (for pagination)
@@ -1093,6 +1096,8 @@ export interface TrafficReplayResult {
   truncated: boolean;
   // false when the host is in passthrough: the response was not recorded.
   recorded: boolean;
+  traffic_id?: string;
+  capture_error?: string;
 }
 
 // One distinct recorded host with its exchange count (target picker).
@@ -1104,7 +1109,8 @@ export interface TrafficHost {
 // ---- App settings (runtime toggles) ----
 export interface Settings {
   traffic_capture: boolean;
-  agent_traffic_binding: boolean; // agents auto-bind traffic evidence, off by default; does not affect manual binding
+  traffic_capture_ready?: boolean;
+  agent_traffic_binding: boolean; // agents auto-bind matching traffic evidence, on by default; manual binding is independent
   llm_record: boolean; // LLM recording switch (off by default); when off no LLM calls are recorded
   // Web search. brave_key_set / tavily_key_set / keenable_key_set reflect whether a key is stored
   // (the values are never returned). On PUT, send the corresponding field to set/clear.
@@ -1857,6 +1863,22 @@ export interface FindingTrafficDetail {
   binding: FindingTrafficBinding;
   request: EvidenceBodyPreview;
   response: EvidenceBodyPreview;
+}
+export interface FindingReplayProfile {
+  finding_id: string;
+  auth_steps: string[];
+  extraction_rules: Array<Record<string, unknown>>;
+  verification_rules: Record<string, unknown>;
+}
+export interface FindingReplayRun {
+  id: number;
+  finding_id?: string;
+  source_traffic_id: string;
+  replay_traffic_id?: string;
+  verdict: "success" | "failure" | "uncertain";
+  verification_rules: Record<string, unknown>;
+  note: string;
+  created_at?: string;
 }
 
 // Original execution selected from an approval, never submitted to the reviewer.

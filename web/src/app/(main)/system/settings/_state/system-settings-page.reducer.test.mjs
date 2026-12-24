@@ -4,6 +4,10 @@ import test from "node:test";
 
 const reduce = (actions, state = initialSystemSettingsPageState) => actions.reduce(systemSettingsPageReducer, state);
 
+test("automatic finding traffic binding defaults on", () => {
+  assert.equal(initialSystemSettingsPageState.switches.agentTrafficBinding, true);
+});
+
 const settings = {
   traffic_capture: true,
   agent_traffic_binding: false,
@@ -23,6 +27,10 @@ test("traffic retention days round-trip through settings and edits", () => {
   assert.equal(loaded.trafficRetention, "30");
   assert.equal(reduce([{ type: "settingsLoaded", settings }]).trafficRetention, "0");
   assert.equal(reduce([{ type: "retentionChanged", value: "7" }], loaded).trafficRetention, "7");
+});
+
+test("traffic capture defaults on for new installations", () => {
+  assert.equal(initialSystemSettingsPageState.switches.trafficCapture, true);
 });
 
 test("settingsLoaded keeps typed keys and returns the same state when nothing changed", () => {

@@ -14,6 +14,13 @@ export function createQueryClient() {
     }),
     defaultOptions: {
       queries: {
+        // Most panel data is shared by several mounts while navigating between
+        // views. A short freshness window removes duplicate reads without
+        // making operator changes feel stale. Queries that need an immediate
+        // read can still opt into `staleTime: 0`, and mutations invalidate the
+        // affected keys explicitly.
+        staleTime: 5_000,
+        gcTime: 5 * 60_000,
         retry: false,
         refetchOnWindowFocus: false,
         refetchOnReconnect: false,

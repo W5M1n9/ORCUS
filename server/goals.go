@@ -173,6 +173,9 @@ func (s *Server) admitTaskWhen(t *Task, mode string, requirePaused, blockTimeout
 			return false, err
 		}
 	}
+	if err := s.ensureTaskTrafficCapture(); err != nil {
+		return false, fmt.Errorf("task admission blocked because HTTP evidence capture is unavailable: %w", err)
+	}
 	wasPaused := lifecycle.Paused || s.engine.IsPaused(t.ID)
 	wasQueued := lifecycle.Queued
 	engineWasPaused := s.engine.IsPaused(t.ID)

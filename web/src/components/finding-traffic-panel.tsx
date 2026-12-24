@@ -2,13 +2,14 @@
 
 import * as React from "react";
 
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, PlayIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import {
   findingTrafficPanelReducer,
   initialFindingTrafficPanelState,
 } from "@/components/_state/finding-traffic-panel.reducer";
+import { FindingReplayDialog } from "@/components/finding-replay-dialog";
 import { TrafficEvidenceViewer } from "@/components/traffic-evidence-viewer";
 import { TrafficPickerDialog } from "@/components/traffic-picker-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -30,7 +31,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { intlLocale, t } from "@/i18n";
 import { api } from "@/lib/api";
-import type { FindingTraffic, TrafficEvidenceRole } from "@/lib/types";
+import type { FindingTraffic, FindingTrafficBinding, TrafficEvidenceRole } from "@/lib/types";
 
 const ROLES: Record<TrafficEvidenceRole, string> = {
   baseline: t("Baseline"),
@@ -41,16 +42,19 @@ const ROLES: Record<TrafficEvidenceRole, string> = {
 
 export function FindingTrafficPanel({
   findingId,
+  taskId,
   contextTask,
   readOnly,
   onChanged,
 }: {
   findingId: string;
+  taskId?: string;
   contextTask?: string;
   readOnly?: boolean;
   onChanged: () => void;
 }) {
   const [state, dispatch] = React.useReducer(findingTrafficPanelReducer, initialFindingTrafficPanelState);
+  const [replayBinding, setReplayBinding] = React.useState<FindingTrafficBinding | null>(null);
   const { data, error, reloadTick } = state.evidence;
   const { binding: editing, role, note } = state.editor;
   const { adding, preview } = state;
@@ -173,6 +177,10 @@ export function FindingTrafficPanel({
                     </Button>
                     {!readOnly ? (
                       <>
+                        <Button variant="outline" size="sm" onClick={() => setReplayBinding(b)}>
+                          <PlayIcon data-icon="inline-start" />
+                          {t("Reproduce")}
+                        </Button>
                         <Button
                           variant="ghost"
                           size="sm"
@@ -235,6 +243,17 @@ export function FindingTrafficPanel({
         bindingId={preview}
         contextTask={contextTask}
         onClose={() => dispatch({ type: "previewChanged", id: null })}
+      />
+      <FindingReplayDialog
+        findingId={findingId}
+        taskId={taskId}
+        binding={replayBinding}
+        contextTask={contextTask}
+        onClose={() => setReplayBinding(null)}
+        onRecorded={() => {
+          dispatch({ type: "reloadRequested" });
+          onChanged();
+        }}
       />
       <Dialog
         open={editing !== null}

@@ -55,6 +55,7 @@ export default function SystemSettingsPage() {
     trafficRetention,
   } = state;
   const { trafficCapture, agentTrafficBinding, injectPlanner, injectWorker, noaCompaction } = switches;
+  const { trafficCaptureReady } = state;
   const { enabled: webSearch, backend, proxy: proxyInput } = webSearchState;
   const { set: braveKeySet, input: braveKeyInput } = apiKeys.brave;
   const { set: tavilyKeySet, input: tavilyKeyInput } = apiKeys.tavily;
@@ -353,12 +354,12 @@ export default function SystemSettingsPage() {
             </CardTitle>
             <CardDescription>
               {t(
-                "When enabled, every agent's HTTP traffic is stored in full through the recording proxy, and agents are injected with the traffic_search / traffic_get tools and proxy configuration (the prompt includes proxy notes).",
+                "Enabled by default. Every agent's HTTP traffic is stored through the recording proxy, and agents receive the traffic tools and proxy configuration. New tasks check that the proxy is ready before starting.",
               )}
               <br />
               {rich(
                 t(
-                  "When off (default) no traffic is recorded: the agent does <b>not</b> receive proxy configuration or traffic tools, and the prompt contains <b>no</b> proxy-related content. Agents are rebuilt immediately after switching.",
+                  "When off, no traffic is recorded and agents do not receive proxy configuration or traffic tools. Starting or resuming a task turns capture back on and checks the proxy before work begins.",
                 ),
               )}
             </CardDescription>
@@ -384,6 +385,13 @@ export default function SystemSettingsPage() {
                 )}
               </p>
             )}
+            {loaded && trafficCapture && !trafficCaptureReady ? (
+              <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {t(
+                  "Capture is enabled, but the recording proxy is not responding. New tasks cannot start until it is available.",
+                )}
+              </p>
+            ) : null}
           </CardContent>
         </Card>
 
@@ -440,7 +448,7 @@ export default function SystemSettingsPage() {
             <CardDescription id="agent-traffic-binding-description">
               {rich(
                 t(
-                  "Off by default. When enabled, the report agent triggered on vulnerability creation reviews existing HTTP requests/responses and links the matching traffic before writing the report. <b>Reading packets and the extra tool calls increase token consumption.</b>",
+                  "Enabled by default. The report agent triggered on vulnerability creation reviews existing HTTP requests/responses and links matching traffic before writing the report. <b>Reading packets and the extra tool calls increase token consumption.</b>",
                 ),
               )}
               <br />

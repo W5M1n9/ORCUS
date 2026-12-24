@@ -9,6 +9,7 @@ import { toast } from "sonner";
 
 import { FindingEvidenceView } from "@/components/finding-evidence-view";
 import { FindingSummary } from "@/components/finding-summary";
+import { FindingTrafficPanel } from "@/components/finding-traffic-panel";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -37,10 +38,12 @@ function findingLabel(finding: Finding): string {
 function Row({
   f,
   contextTaskId,
+  taskId,
   onStatus,
 }: {
   f: Finding;
   contextTaskId: string;
+  taskId: string;
   onStatus: (f: Finding, next: FindingStatus) => void;
 }) {
   const [open, setOpen] = React.useState(false);
@@ -166,6 +169,15 @@ function Row({
           )}
           <FindingSummary finding={f} />
           <FindingEvidenceView finding={f} />
+          {f.finding_id ? (
+            <FindingTrafficPanel
+              findingId={f.finding_id}
+              taskId={f.task_id ?? taskId}
+              contextTask={f.inherited ? contextTaskId : undefined}
+              readOnly={f.inherited}
+              onChanged={() => undefined}
+            />
+          ) : null}
         </div>
       )}
     </div>
@@ -251,7 +263,7 @@ export function FindingsTab({ taskId }: { taskId: string }) {
           </button>
         </div>
         {items.map((f) => (
-          <Row key={f.id} f={f} contextTaskId={taskId} onStatus={onStatus} />
+          <Row key={f.id} f={f} taskId={taskId} contextTaskId={taskId} onStatus={onStatus} />
         ))}
         {items.length === 0 && (
           <p className="px-4 py-8 text-center text-muted-foreground text-sm">

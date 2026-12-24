@@ -156,6 +156,7 @@ type HARHeader struct {
 type HARImportOptions struct {
 	MaxEntries    int
 	MaxTotalBytes int64
+	TaskID        string // optional task attribution for imported exchanges
 }
 
 // HARImportError describes one entry that could not be imported.
@@ -170,6 +171,7 @@ type HARImportResult struct {
 	Imported  int              `json:"imported"`
 	Skipped   int              `json:"skipped"`
 	Failed    int              `json:"failed"`
+	TaskID    string           `json:"task_id,omitempty"`
 	Truncated bool             `json:"truncated,omitempty"`
 	Errors    []HARImportError `json:"errors,omitempty"`
 }
@@ -218,7 +220,7 @@ func (t *Traffic) ImportHAR(raw []byte, opts HARImportOptions) (HARImportResult,
 		return HARImportResult{}, fmt.Errorf("%w: HAR contains %d entries, exceeding limit of %d", ErrInvalidHAR, len(doc.Log.Entries), opts.MaxEntries)
 	}
 
-	var res HARImportResult
+	res := HARImportResult{TaskID: strings.TrimSpace(opts.TaskID)}
 	addErr := func(idx int, rawURL, reason string) {
 		if len(res.Errors) < maxHARImportErrors {
 			res.Errors = append(res.Errors, HARImportError{
@@ -246,7 +248,7 @@ func (t *Traffic) ImportHAR(raw []byte, opts HARImportOptions) (HARImportResult,
 			break
 		}
 
-		inserted, err := t.insertHARExchange(parsed)
+		inserted, err := t.insertHARExchange(parsed, strings.TrimSpace(opts.TaskID))
 		if err != nil {
 			res.Failed++
 			addErr(i, entry.Request.URL, err.Error())
@@ -609,12 +611,17 @@ func sanitizeHARProto(v string) string {
 // insertHARExchange inserts one HAR exchange idempotently (INSERT OR IGNORE)
 // through the same spill/blob_refs/FTS path as the recorder and ImportArchive.
 // It never writes to exchange_rewrites.
-func (t *Traffic) insertHARExchange(ex parsedHARExchange) (bool, error) {
+func (t *Traffic) insertHARExchange(ex parsedHARExchange, taskID string) (bool, error) {
 	t.wmu.Lock()
 	defer t.wmu.Unlock()
 
-	var exists int
-	if err := t.db.QueryRow(`SELECT 1 FROM exchanges WHERE id=?`, ex.id).Scan(&exists); err == nil {
+	var existingTaskID string
+	if err := t.db.QueryRow(`SELECT task_id FROM exchanges WHERE id=?`, ex.id).Scan(&existingTaskID); err == nil {
+		if taskID != "" && existingTaskID == "" {
+			if _, updateErr := t.db.Exec(`UPDATE exchanges SET task_id=? WHERE id=? AND task_id=''`, taskID, ex.id); updateErr != nil {
+				return false, fmt.Errorf("assigning existing HAR exchange to task: %w", updateErr)
+			}
+		}
 		return false, nil
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return false, err
@@ -629,9 +636,9 @@ func (t *Traffic) insertHARExchange(ex parsedHARExchange) (bool, error) {
 	}
 	defer tx.Rollback() //nolint:errcheck
 
-	res, err := tx.Exec(`INSERT OR IGNORE INTO exchanges(id,ts,host,method,url_template,url,status,content_type,req_len,resp_len,path)
-VALUES(?,?,?,?,?,?,?,?,?,?,'')`,
-		ex.id, ex.ts, ex.host, ex.method, ex.urlTemplate, ex.rawURL, ex.status, ex.respCT, len(ex.reqBody), len(ex.respBody))
+	res, err := tx.Exec(`INSERT OR IGNORE INTO exchanges(id,ts,host,method,url_template,url,status,content_type,req_len,resp_len,path,task_id)
+VALUES(?,?,?,?,?,?,?,?,?,?,'',?)`,
+		ex.id, ex.ts, ex.host, ex.method, ex.urlTemplate, ex.rawURL, ex.status, ex.respCT, len(ex.reqBody), len(ex.respBody), taskID)
 	if err != nil {
 		return false, fmt.Errorf("writing index: %w", err)
 	}

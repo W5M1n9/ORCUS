@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
+	pathpkg "path"
 	"regexp"
 	"strings"
 	"unicode"
@@ -55,7 +55,7 @@ func LoadMCPProfiles(path string) (map[string]MCPProfile, error) {
 		return nil, errors.New("at most 16 MCP profiles are supported")
 	}
 	for name, p := range profiles {
-		if !mcpNameRE.MatchString(name) || p.Image == "" || !filepath.IsAbs(p.Command) || p.MemoryMiB < 128 || p.MemoryMiB > 32768 {
+		if !mcpNameRE.MatchString(name) || p.Image == "" || !pathpkg.IsAbs(p.Command) || p.MemoryMiB < 128 || p.MemoryMiB > 32768 {
 			return nil, fmt.Errorf("invalid MCP profile: require name, image, absolute command and memory_mib (128..32768)")
 		}
 		for _, value := range append([]string{p.Image, p.Command}, p.Args...) {

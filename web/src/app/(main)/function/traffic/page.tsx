@@ -52,11 +52,12 @@ import { formatBytes, formatShortDateTime } from "@/lib/format";
 import { setVisibleInterval } from "@/lib/polling";
 import { useStoredSortPreference } from "@/lib/sort-preference";
 import { httpStatusTone } from "@/lib/status";
-import type { TrafficExchange } from "@/lib/types";
+import type { Task, TrafficExchange } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useActiveCompanyID } from "@/stores/company/company-store";
 
 import { ReplayPanel } from "./_components/replay-panel";
+import { HttpExchangeWorkbench } from "@/components/http-exchange-workbench";
 import { StreamMessagesPanel } from "./_components/stream-messages";
 import { TamperHooksPanel } from "./_components/tamper-hooks-panel";
 import { createTrafficPageState, trafficPageReducer } from "./_state/traffic-page.reducer";
@@ -112,6 +113,25 @@ export default function TrafficPage() {
   const harError = requests.harImport.error;
   // The sidebar's company switcher narrows the list to that company's hosts.
   const companyId = useActiveCompanyID();
+  const [tasks, setTasks] = React.useState<Task[]>([]);
+  const [taskId, setTaskId] = React.useState("all");
+
+  React.useEffect(() => {
+    let alive = true;
+    api
+      .tasks(companyId)
+      .then(({ tasks: available }) => {
+        if (!alive) return;
+        setTasks(available);
+        setTaskId((current) => (current === "all" || available.some((task) => task.id === current) ? current : "all"));
+      })
+      .catch(() => {
+        if (alive) setTasks([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [companyId]);
 
   const [sort, setSort] = useStoredSortPreference<SortField>(SORT_STORAGE_KEY, SORT_FIELDS, "ts", "desc");
 
@@ -160,12 +180,12 @@ export default function TrafficPage() {
     filters.status !== "all" ||
     filters.rewritten !== "all";
 
-  // Filter and size changes reset the page inside the reducer; sort and company
+  // Filter and size changes reset the page inside the reducer; sort, task and company
   // live outside it, so they still reset to the first page here.
   // biome-ignore lint/correctness/useExhaustiveDependencies: these values intentionally trigger a page reset.
   React.useEffect(() => {
     dispatch({ type: "pagination/pageChanged", page: 0 });
-  }, [sort, companyId]);
+  }, [sort, companyId, taskId]);
 
   // Load the current page. Auto-refresh only on page 0 (newest) so paging back
   // through history isn't yanked out from under the user.
@@ -186,6 +206,7 @@ export default function TrafficPage() {
           sort: sort.field,
           order: sort.direction,
           company: companyId,
+          taskId: taskId === "all" ? undefined : taskId,
         })
         .then((r) => {
           if (alive) dispatch({ type: "trafficLoaded", traffic: r });
@@ -228,6 +249,7 @@ export default function TrafficPage() {
     sort,
     list.reloadTick,
     companyId,
+    taskId,
   ]);
 
   // Delete traffic for the current host filter (substring) or the checked
@@ -339,7 +361,7 @@ export default function TrafficPage() {
     dispatch({ type: "request/started", key: "harImport" });
     try {
       const raw = await file.text();
-      const res = await api.trafficImportHAR(raw);
+      const res = await api.trafficImportHAR(raw, taskId === "all" ? "" : taskId);
       // Also resets to the first page and refetches.
       dispatch({ type: "harImported", summary: res });
       const summary = t("HAR import complete: {imported} imported, {skipped} skipped, {failed} failed", {
@@ -366,6 +388,7 @@ export default function TrafficPage() {
     try {
       const meta = await api.trafficExportHAR({
         company: companyId,
+        taskId: taskId === "all" ? undefined : taskId,
         host: applied.host,
         method: filters.method,
         q: applied.query,
@@ -413,13 +436,19 @@ export default function TrafficPage() {
           <span
             className={cn(
               "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium",
-              traffic?.enabled
-                ? "border-emerald-500/20 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                : "border-transparent bg-muted text-muted-foreground",
+              !traffic?.enabled
+                ? "border-transparent bg-muted text-muted-foreground"
+                : traffic.capture_ready === false
+                  ? "border-destructive/30 bg-destructive/10 text-destructive"
+                  : "border-emerald-500/20 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
             )}
           >
             <RadioTowerIcon className="size-3.5" />
-            {traffic?.enabled ? t("Recording") : t("Disabled")}
+            {!traffic?.enabled
+              ? t("Disabled")
+              : traffic.capture_ready === false
+                ? t("Proxy unavailable")
+                : t("Recording")}
           </span>
           {traffic?.proxy && (
             <span title={traffic.proxy} className="max-w-full truncate font-mono text-xs text-muted-foreground">
@@ -429,6 +458,19 @@ export default function TrafficPage() {
           <span className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
             {t("{count} records", { count: traffic?.count ?? 0 })}
           </span>
+          <Select value={taskId} onValueChange={setTaskId}>
+            <SelectTrigger className="h-8 w-44" aria-label={t("Traffic task filter and HAR attribution")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t("All tasks")}</SelectItem>
+              {tasks.map((task) => (
+                <SelectItem key={task.id} value={task.id}>
+                  {task.name?.trim() || task.description}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <input
             ref={harInputRef}
             type="file"
@@ -883,6 +925,7 @@ export default function TrafficPage() {
                         className="w-36"
                       />
                       <TableHead className="w-44">host</TableHead>
+                      <TableHead className="w-20">{t("Task")}</TableHead>
                       <TableHead className="w-20">{t("Method")}</TableHead>
                       <TableHead>URL</TableHead>
                       <SortableHead
@@ -926,6 +969,7 @@ export default function TrafficPage() {
                           {formatShortDateTime(e.ts)}
                         </TableCell>
                         <TableCell className="font-mono text-xs">{e.host}</TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">{e.task_id || "—"}</TableCell>
                         <TableCell>
                           <MethodBadge method={e.method} />
                         </TableCell>
@@ -955,7 +999,7 @@ export default function TrafficPage() {
                     ))}
                     {exchanges.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={8} className="py-12 text-center text-sm text-muted-foreground">
+                        <TableCell colSpan={9} className="py-12 text-center text-sm text-muted-foreground">
                           {traffic === null ? t("Loading…") : t("No matching traffic.")}
                         </TableCell>
                       </TableRow>
@@ -1006,7 +1050,8 @@ export default function TrafficPage() {
                     onValueChange={(tab) => dispatch({ type: "inspectorChanged", patch: { tab } })}
                     className="min-h-0 flex-1 gap-0"
                   >
-                    <TabsList className={cn("mx-5 mt-4 grid w-auto", hasStream ? "grid-cols-4" : "grid-cols-3")}>
+                    <TabsList className={cn("mx-5 mt-4 grid w-auto", hasStream ? "grid-cols-5" : "grid-cols-4")}>
+                      <TabsTrigger value="exchange">{t("Exchange")}</TabsTrigger>
                       <TabsTrigger value="request">{t("Request")}</TabsTrigger>
                       <TabsTrigger value="response">{t("Response")}</TabsTrigger>
                       {hasStream && (
@@ -1027,6 +1072,18 @@ export default function TrafficPage() {
                         <TabsTrigger value="replay">{t("Replay")}</TabsTrigger>
                       )}
                     </TabsList>
+                    <TabsContent value="exchange" className="min-h-0 overflow-auto p-5">
+                      {inspector.loading ? (
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <Loader2Icon className="size-3.5 animate-spin" /> {t("Loading messages…")}
+                        </div>
+                      ) : (
+                        <HttpExchangeWorkbench
+                          request={requestWithHost(detail?.req ?? "", selected)}
+                          response={detail?.resp ?? ""}
+                        />
+                      )}
+                    </TabsContent>
                     <TabsContent value="request" className="min-h-0 overflow-auto">
                       {inspector.loading ? (
                         <div className="flex items-center gap-2 p-5 text-xs text-muted-foreground">

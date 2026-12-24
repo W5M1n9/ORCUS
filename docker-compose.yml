@@ -128,6 +128,11 @@ services:
       # Agent execution runs in disposable per-task worker containers. The
       # runner is part of this compose file; its token must be set in .env.
       ORCUS_SANDBOX: ${ORCUS_SANDBOX:-required}
+      # Windows bind mounts expose the checked-out skills tree as writable to
+      # the Linux executor. Keep the explicit development opt-out configurable
+      # so the panel can start on Docker Desktop while production deployments
+      # can leave isolation fail-closed.
+      ORCUS_ALLOW_UNISOLATED: ${ORCUS_ALLOW_UNISOLATED:-}
       ORCUS_STATEFUL_GUARD: ${ORCUS_STATEFUL_GUARD:-on}
       # Opt-in tmux-backed interactive PTY sessions inside worker containers (off by default).
       # Note: container isolation, egress proxy, and target gate remain active, but Bash-only
@@ -148,9 +153,15 @@ services:
       # JWT signing key and secret key (jwt.key, secret.key), kept out of data/, which the file manager browses.
       # Persisting it keeps users signed in across container rebuilds.
       - ./keys:/app/keys
-      # Mount skills/ from the project root into the container (overriding the image's built-in /app/skills);
-      # skill changes require no image rebuild — the container reads the host copy.
-      - ./skills:/app/skills
+      # Mount skills/ read-only. Skill changes require no image rebuild, while
+      # an agent process can never modify the approval-controlled skill tree.
+      - ./skills:/app/skills:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8787/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
     logging: *default-logging
     restart: unless-stopped
 

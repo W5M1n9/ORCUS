@@ -328,6 +328,95 @@ func TestHARRoundTripPlainBase64BinaryEmptyAndLargeBlob(t *testing.T) {
 	}
 }
 
+func TestHARImportTaskAttributionAndPromotion(t *testing.T) {
+	tr, err := Open(t.TempDir(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tr.Close()
+	doc := HAR{Log: &HARLog{
+		Version: "1.2",
+		Entries: []HAREntry{{
+			StartedDateTime: "2026-12-22T08:00:00Z",
+			Request:         HARRequest{Method: "GET", URL: "https://miniapp.example.test/api/profile"},
+			Response:        HARResponse{Status: 200},
+		}},
+	}}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result, err := tr.ImportHAR(raw, HARImportOptions{}); err != nil || result.Imported != 1 || result.TaskID != "" {
+		t.Fatalf("unassigned import = %+v, %v", result, err)
+	}
+	result, err := tr.ImportHAR(raw, HARImportOptions{TaskID: "42"})
+	if err != nil || result.Imported != 0 || result.Skipped != 1 || result.TaskID != "42" {
+		t.Fatalf("promoting existing import = %+v, %v", result, err)
+	}
+	rows, total, err := tr.Page(PageQuery{TaskID: "42", RespMin: -1, RespMax: -1}, 0, 10)
+	if err != nil || total != 1 || len(rows) != 1 || rows[0].TaskID != "42" {
+		t.Fatalf("task 42 page = rows=%+v total=%d err=%v", rows, total, err)
+	}
+	if _, err := tr.ImportHAR(raw, HARImportOptions{TaskID: "43"}); err != nil {
+		t.Fatal(err)
+	}
+	rows, total, err = tr.Page(PageQuery{TaskID: "43", RespMin: -1, RespMax: -1}, 0, 10)
+	if err != nil || total != 0 || len(rows) != 0 {
+		t.Fatalf("task 43 page should not take an exchange already assigned to task 42: rows=%+v total=%d err=%v", rows, total, err)
+	}
+	doc.Log.Entries[0].Request.URL = "https://miniapp.example.test/api/settings"
+	raw, err = json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err = tr.ImportHAR(raw, HARImportOptions{TaskID: "43"})
+	if err != nil || result.Imported != 1 || result.TaskID != "43" {
+		t.Fatalf("assigned import = %+v, %v", result, err)
+	}
+	rows, total, err = tr.Page(PageQuery{TaskID: "43", RespMin: -1, RespMax: -1}, 0, 10)
+	if err != nil || total != 1 || len(rows) != 1 || rows[0].TaskID != "43" {
+		t.Fatalf("task 43 page = rows=%+v total=%d err=%v", rows, total, err)
+	}
+	stage, err := tr.StageDeleteTaskAndHosts("42", nil)
+	if err != nil || stage.Deleted() != 1 {
+		t.Fatalf("stage task 42 traffic = stage=%v err=%v", stage, err)
+	}
+	if err := stage.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	rows, total, err = tr.Page(PageQuery{TaskID: "42", RespMin: -1, RespMax: -1}, 0, 10)
+	if err != nil || total != 1 || len(rows) != 1 {
+		t.Fatalf("rollback should restore task 42 traffic: rows=%+v total=%d err=%v", rows, total, err)
+	}
+	stage, err = tr.StageDeleteTaskAndHosts("42", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stage.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	rows, total, err = tr.Page(PageQuery{TaskID: "42", RespMin: -1, RespMax: -1}, 0, 10)
+	if err != nil || total != 0 || len(rows) != 0 {
+		t.Fatalf("commit should remove task 42 traffic: rows=%+v total=%d err=%v", rows, total, err)
+	}
+	archiveDir := t.TempDir()
+	if exported, err := tr.ExportTaskTraffic("43", nil, archiveDir); err != nil || exported != 1 {
+		t.Fatalf("export task 43 traffic = %d, %v", exported, err)
+	}
+	restored, err := Open(t.TempDir(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.Close()
+	if imported, err := restored.ImportArchive(archiveDir); err != nil || imported != 1 {
+		t.Fatalf("import task 43 archive = %d, %v", imported, err)
+	}
+	rows, total, err = restored.Page(PageQuery{TaskID: "43", RespMin: -1, RespMax: -1}, 0, 10)
+	if err != nil || total != 1 || len(rows) != 1 || rows[0].TaskID != "43" {
+		t.Fatalf("restored task 43 page = rows=%+v total=%d err=%v", rows, total, err)
+	}
+}
+
 func TestHARImportValidationDuplicatesAndPartialErrors(t *testing.T) {
 	tr, err := Open(t.TempDir(), "127.0.0.1:0")
 	if err != nil {

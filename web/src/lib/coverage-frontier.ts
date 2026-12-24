@@ -31,6 +31,24 @@ export const COVERAGE_PROFILES: Record<CoverageProfile, { riskClasses: readonly 
       "misconfig",
     ],
   },
+  wechat_miniapp: {
+    riskClasses: [
+      "miniapp_route_auth",
+      "miniapp_api_auth",
+      "miniapp_storage",
+      "miniapp_privacy",
+      "miniapp_webview",
+      "miniapp_update",
+      "miniapp_secret",
+      "route_discovery",
+      "authn_authz",
+      "idor_bola",
+      "injection",
+      "ssrf",
+      "business_logic",
+      "misconfig",
+    ],
+  },
 };
 
 export const MAX_WAIVER_REASON_LEN = 500;

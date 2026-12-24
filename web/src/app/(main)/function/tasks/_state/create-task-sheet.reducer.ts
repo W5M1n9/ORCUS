@@ -92,6 +92,7 @@ export type CreateTaskTemplate = Pick<CreateTaskForm, "description" | "goal" | "
 export type CreateTaskSheetAction =
   | RequestAction<CreateTaskRequest>
   | { type: "openChanged"; open: boolean }
+  | { type: "mobileProfileSelected"; profile: "android_apk" | "wechat_miniapp" }
   | { type: "formFieldChanged"; patch: Partial<CreateTaskForm> }
   | { type: "templateApplied"; template: CreateTaskTemplate }
   | { type: "credentialAdded" }
@@ -146,6 +147,17 @@ export function createTaskSheetReducer(
     case "openChanged":
       if (action.open === state.open) return state;
       return { ...state, open: action.open };
+    case "mobileProfileSelected":
+      return {
+        ...state,
+        open: true,
+        form: {
+          ...state.form,
+          taskMode: "coverage",
+          coverageEnabled: true,
+          coverageProfile: action.profile,
+        },
+      };
     case "formFieldChanged": {
       const next = { ...state.form, ...action.patch };
       if (action.patch.taskMode === "coverage") {

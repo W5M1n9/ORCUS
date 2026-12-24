@@ -21,6 +21,7 @@ web/next-env.d.ts
 # development tools
 .playwright-mcp/
 .playwright-cli/
+/_tmp/
 .idea/
 .vscode/
 *.swp

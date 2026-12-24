@@ -25,6 +25,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Autumn-27/norma/llm"
+	actool "github.com/Autumn-27/norma/tool"
+	"github.com/Autumn-27/norma/transcript"
 	"github.com/Autumn-27/orcus/agent"
 	"github.com/Autumn-27/orcus/archivestore"
 	"github.com/Autumn-27/orcus/db"
@@ -36,9 +39,6 @@ import (
 	"github.com/Autumn-27/orcus/report"
 	"github.com/Autumn-27/orcus/server/perm"
 	"github.com/Autumn-27/orcus/traffic"
-	"github.com/Autumn-27/norma/llm"
-	actool "github.com/Autumn-27/norma/tool"
-	"github.com/Autumn-27/norma/transcript"
 	"golang.org/x/net/publicsuffix"
 )
 
@@ -1008,6 +1008,7 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/exploration/findings/stats", perm.Authenticated, s.findingStats)
 	s.handle(mux, "GET /api/exploration/findings/export", perm.Authenticated, s.findingsExport)
 	s.registerFindingTraffic(mux)
+	s.registerFindingReplay(mux)
 	s.handle(mux, "GET /api/exploration/findings/{id}", perm.Authenticated, s.getFinding)
 	s.handle(mux, "GET /api/exploration/findings/{id}/lineage", perm.Authenticated, s.findingLineage)
 	s.handle(mux, "POST /api/exploration/findings/{id}/deepen", perm.Authenticated, s.deepenFinding)
@@ -1045,6 +1046,7 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/traffic/blob", perm.Authenticated, s.getTrafficBlob)
 	s.handle(mux, "POST /api/traffic/ingest", perm.Authenticated, s.ingestTraffic)
 	s.handle(mux, "POST /api/traffic/replay", perm.Authenticated, s.replayTraffic)
+	s.handle(mux, "POST /api/traffic/replay/captured", perm.Authenticated, s.replayCapturedTraffic)
 	s.handle(mux, "POST /api/traffic/import/har", perm.Authenticated, s.importTrafficHAR)
 	s.handle(mux, "GET /api/traffic/export/har", perm.Authenticated, s.exportTrafficHAR)
 	s.handle(mux, "GET /api/commands", perm.Authenticated, s.pgListCommands)
@@ -2089,6 +2091,10 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
+	if err := s.ensureTaskTrafficCapture(); err != nil {
+		writeErr(w, http.StatusServiceUnavailable, "Task not created because HTTP evidence capture is unavailable: "+err.Error())
+		return
+	}
 	t, err := s.m.CreateTaskWithOptions(req.Description, req.Goal, db.TaskCreateOptions{
 		Name: strings.TrimSpace(req.Name), CategoryID: req.CategoryID,
 		SourceTaskIDs: sourceIDs, CompanyIDs: req.CompanyIDs, LLMProfileIDs: req.LLMProfileIDs,
@@ -2138,6 +2144,37 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	// launchTask is async internally and never blocks the UI — goal decomposition visibly proceeds in the background.
 	s.launchTask(t, req.Description+" "+req.Goal, req.SeedFirstIntent != nil && *req.SeedFirstIntent)
 	writeJSON(w, 201, taskDTO(t, s.resolvedTaskStatus(t)))
+}
+
+// ensureTaskTrafficCapture makes the proxy available to both newly-created and
+// resumed task agents. If capture was off, rebuild the global agent set and
+// invalidate task-specific agents so their proxy configuration cannot stay stale.
+func (s *Server) ensureTaskTrafficCapture() error {
+	wasEnabled := s.m.TrafficEnabled()
+	if err := s.m.EnsureTrafficCapture(); err != nil {
+		return err
+	}
+	if !wasEnabled {
+		s.invalidateTaskAgents()
+		s.cfgMu.Lock()
+		cfg, configured := s.llmCfg, s.llmOn
+		s.cfgMu.Unlock()
+		if configured {
+			if err := s.applyLLM(cfg); err != nil {
+				return fmt.Errorf("capture is ready, but agent proxy configuration could not be rebuilt: %w", err)
+			}
+		}
+	}
+	return nil
+}
+
+func (s *Server) hasNonterminalTasks() bool {
+	for _, task := range s.m.List() {
+		if task != nil && !isTerminalStatus(task.lifecycleSnapshot().Status) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) validateTaskProfileIDs(ids []int64) error {
@@ -4048,7 +4085,7 @@ func taskActivityDetail(t *Task, seq int64) (string, error) {
 func (s *Server) getTraffic(w http.ResponseWriter, r *http.Request) {
 	tr := s.m.Traffic()
 	if tr == nil {
-		writeJSON(w, 200, map[string]any{"enabled": false, "exchanges": []any{}, "rewrite": traffic.RewriteStats{}})
+		writeJSON(w, 200, map[string]any{"enabled": false, "capture_ready": false, "exchanges": []any{}, "rewrite": traffic.RewriteStats{}})
 		return
 	}
 	q := r.URL.Query()
@@ -4079,14 +4116,15 @@ func (s *Server) getTraffic(w http.ResponseWriter, r *http.Request) {
 		proxy = tr.ProxyAddr()
 	}
 	writeJSON(w, 200, map[string]any{
-		"enabled":   enabled, // reflect the capture toggle
-		"proxy":     proxy,
-		"count":     count,   // total recorded (unfiltered)
-		"total":     matched, // rows matching the current filter (for pagination)
-		"page":      page,
-		"size":      size,
-		"exchanges": trafficDTOs(ex),
-		"rewrite":   tr.RewriteStats(),
+		"enabled":       enabled, // reflect the capture toggle
+		"capture_ready": s.m.CaptureProxyReady(),
+		"proxy":         proxy,
+		"count":         count,   // total recorded (unfiltered)
+		"total":         matched, // rows matching the current filter (for pagination)
+		"page":          page,
+		"size":          size,
+		"exchanges":     trafficDTOs(ex),
+		"rewrite":       tr.RewriteStats(),
 	})
 }
 
@@ -4320,7 +4358,56 @@ func (s *Server) replayTraffic(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{
 		"status": res.Status, "headers": res.Headers, "raw": res.Raw, "duration_ms": res.DurationMS,
-		"truncated": res.Truncated, "recorded": res.Recorded,
+		"truncated": res.Truncated, "recorded": res.Recorded, "traffic_id": res.TrafficID, "capture_error": res.CaptureError,
+	})
+}
+
+func (s *Server) replayCapturedTraffic(w http.ResponseWriter, r *http.Request) {
+	tr := s.m.Traffic()
+	if tr == nil || !s.m.TrafficEnabled() {
+		writeErr(w, http.StatusServiceUnavailable, "traffic capture is disabled")
+		return
+	}
+	var request struct {
+		TrafficID string                 `json:"traffic_id"`
+		Headers   []traffic.ReplayHeader `json:"headers"`
+		Body      *string                `json:"body"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 12<<20)).Decode(&request); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if strings.TrimSpace(request.TrafficID) == "" {
+		writeErr(w, http.StatusBadRequest, "traffic_id is required")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	var replacementBody []byte
+	if request.Body != nil {
+		replacementBody = []byte(*request.Body)
+	}
+	result, err := tr.ReplayCaptured(ctx, request.TrafficID, request.Headers, replacementBody, request.Body != nil)
+	if errors.Is(err, traffic.ErrReplayTooLarge) {
+		writeErr(w, http.StatusRequestEntityTooLarge, err.Error())
+		return
+	}
+	if errors.Is(err, traffic.ErrReplayInvalid) {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		writeErr(w, http.StatusGatewayTimeout, "replay timed out")
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status": result.Status, "headers": result.Headers, "raw": result.Raw,
+		"duration_ms": result.DurationMS, "truncated": result.Truncated,
+		"recorded": result.Recorded, "traffic_id": result.TrafficID, "capture_error": result.CaptureError,
 	})
 }
 
@@ -4372,8 +4459,9 @@ func (s *Server) settingsPayload() map[string]any {
 	limits := notifyLimits(s.m.pg)
 	return map[string]any{
 		"traffic_capture":          s.m.TrafficEnabled(),
+		"traffic_capture_ready":    s.m.CaptureProxyReady(),
 		"traffic_retention_days":   trafficRetentionDays(s.m.pg),
-		"agent_traffic_binding":    s.m.pg.GetBool(settingAgentTrafficBinding, false),
+		"agent_traffic_binding":    s.m.pg.GetBool(settingAgentTrafficBinding, true),
 		"triage_profile_id":        s.triageProfileID(),
 		"triage_min_confidence":    s.triageMinConfidence(),
 		"llm_record":               s.m.LLMRecordEnabled(),
@@ -4665,8 +4753,17 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.TrafficCapture != nil {
-		if err := s.m.SetTrafficEnabled(*req.TrafficCapture); err != nil {
-			writeErr(w, 500, err.Error())
+		if !*req.TrafficCapture && s.hasNonterminalTasks() {
+			writeErr(w, http.StatusConflict, "traffic capture cannot be disabled while tasks are active, paused, or queued because they need HTTP evidence for replay")
+			return
+		}
+		if *req.TrafficCapture {
+			if err := s.m.EnsureTrafficCapture(); err != nil {
+				writeErr(w, http.StatusServiceUnavailable, "traffic capture could not be enabled: "+err.Error())
+				return
+			}
+		} else if err := s.m.SetTrafficEnabled(false); err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		changed = true

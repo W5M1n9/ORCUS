@@ -23,7 +23,6 @@ import { PET_AMBIENT_ACTIONS, PET_REACTION_MS, PET_REACTIONS, pickReaction, reso
 import { loadPetSilhouette, rectanglePath, type SilhouetteBand, silhouettePath } from "@/lib/pet/silhouette";
 import type { PetAction } from "@/lib/pet/sprite-contract";
 import { deriveTaskMood, taskStatuses } from "@/lib/pet/task-mood";
-import { subscribeTick } from "@/lib/pet/ticker";
 import { setVisibleInterval } from "@/lib/polling";
 import { cn } from "@/lib/utils";
 import { usePetStore } from "@/stores/pet/pet-provider";
@@ -144,13 +143,15 @@ function FloatingPet({ pet }: { readonly pet: PetCatalogEntry }) {
     };
   }, [src]);
 
-  React.useEffect(
-    () =>
-      subscribeTick((now) => {
-        setReaction((current) => (current && now - current.startedAt >= PET_REACTION_MS ? null : current));
-      }),
-    [],
-  );
+  React.useEffect(() => {
+    if (!reaction) return;
+    const remaining = Math.max(0, PET_REACTION_MS - (performance.now() - reaction.startedAt));
+    const startedAt = reaction.startedAt;
+    const timer = window.setTimeout(() => {
+      setReaction((current) => (current?.startedAt === startedAt ? null : current));
+    }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [reaction]);
 
   // Another part of the UI asked for an action, e.g. a control on the Pet management page.
   const cue = settings.cue;

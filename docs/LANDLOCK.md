@@ -1,8 +1,8 @@
 # Worker filesystem policy (Landlock)
 
-> Docker and Kubernetes enforcement requires [#1394](https://github.com/BaaRai/ORCUS/pull/1394).
+> Docker and Kubernetes enforcement requires [#1394](https://github.com/W5M1n9/ORCUS/pull/1394).
 > Task requests, approval records and the management API also require
-> [#1506](https://github.com/BaaRai/ORCUS/pull/1506).
+> [#1506](https://github.com/W5M1n9/ORCUS/pull/1506).
 > The [health report](#runner-health) distinguishes configured mode, host
 > capabilities and the base policy.
 
@@ -18,22 +18,22 @@ worker commands and their descendants, even after the parent exits. The
 
 The worker integration and health report share three prerequisites.
 
-1. [#1393](https://github.com/BaaRai/ORCUS/pull/1393) defines the policy model
+1. [#1393](https://github.com/W5M1n9/ORCUS/pull/1393) defines the policy model
    (`Policy`, `Access`, `Rule`) and the worker allowlist (`WorkerPolicy`).
    A test table records the expected permissions for each path.
-2. [#1395](https://github.com/BaaRai/ORCUS/pull/1395) covers kernel enforcement
+2. [#1395](https://github.com/W5M1n9/ORCUS/pull/1395) covers kernel enforcement
    (`Restrict`, `ABI`), ABI-specific rights and kernel regression tests.
-3. [#1396](https://github.com/BaaRai/ORCUS/pull/1396) groups the worker wrapper
+3. [#1396](https://github.com/W5M1n9/ORCUS/pull/1396) groups the worker wrapper
    (`orcus-exec-wrap`) with its notices, tests and image packaging.
 
 After #1396, these changes can land in either order.
 
-- [#1394](https://github.com/BaaRai/ORCUS/pull/1394) covers runner configuration,
+- [#1394](https://github.com/W5M1n9/ORCUS/pull/1394) covers runner configuration,
   Docker and Kubernetes, diagnostics, Helm and Compose.
-- [#1398](https://github.com/BaaRai/ORCUS/pull/1398) adds this guide and reports
+- [#1398](https://github.com/W5M1n9/ORCUS/pull/1398) adds this guide and reports
   the configured mode, runner ABI and base permissions in [runner health](#runner-health).
 
-The panel integration in [#1506](https://github.com/BaaRai/ORCUS/pull/1506)
+The panel integration in [#1506](https://github.com/W5M1n9/ORCUS/pull/1506)
 depends on #1394. It adds the task approval records, migrations and API.
 
 ## What is enforced
@@ -215,7 +215,7 @@ server's policy.
 
 ## Extra paths, approval and audit
 
-Task approvals and audit records require [#1506](https://github.com/BaaRai/ORCUS/pull/1506).
+Task approvals and audit records require [#1506](https://github.com/W5M1n9/ORCUS/pull/1506).
 
 The allowlist is fixed in the image; one task may need one more directory (a
 dataset mount, a tool's cache). Extra grants require an explicit approval
@@ -310,7 +310,7 @@ pending request for an operator.
 
 These rollout steps apply to Docker and Kubernetes releases that include #1394.
 
-**Panel upgrades with [#1506](https://github.com/BaaRai/ORCUS/pull/1506).**
+**Panel upgrades with [#1506](https://github.com/W5M1n9/ORCUS/pull/1506).**
 [Back up the database and key directory](OPS.md#3-backup-and-restore)
 before upgrading. The panel applies the migrations included in #1506 on startup.
 A panel without those migrations will refuse to start against the upgraded
@@ -378,7 +378,7 @@ ORCUS_LANDLOCK_TEST=1 go test -count=1 -v ./landlock ./cmd/orcus-exec-wrap
 The second run treats unavailable Landlock support and missing wrapper
 fixtures as failures. Check the verbose results for the individual tests.
 
-The Docker checks below require [#1394](https://github.com/BaaRai/ORCUS/pull/1394).
+The Docker checks below require [#1394](https://github.com/W5M1n9/ORCUS/pull/1394).
 Without it, the test filter matches no tests. Use a Linux Docker host with the Docker CLI and
 `orcus-worker:local` and `orcus-egress-proxy:local` images from this checkout.
 Run both tests and confirm each reports `PASS`. The first checks the worker

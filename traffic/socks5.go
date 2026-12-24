@@ -580,6 +580,13 @@ func readSOCKS5Request(conn net.Conn, enableUDP bool) (cmd byte, atyp byte, host
 		}
 		host = net.IP(ip[:]).String()
 	default:
+		// Unknown address types have no length rule this implementation can
+		// decode. Consume the mandatory port field before replying so the TCP
+		// close does not reset a validly framed unsupported-type request.
+		var pbuf [2]byte
+		if _, err := io.ReadFull(conn, pbuf[:]); err != nil {
+			return cmd, atyp, "", 0, socks5RepGeneralFailure
+		}
 		return cmd, atyp, "", 0, socks5RepAtypNotSupported
 	}
 

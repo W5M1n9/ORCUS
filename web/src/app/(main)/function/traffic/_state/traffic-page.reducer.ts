@@ -153,7 +153,7 @@ export function createTrafficPageState(): TrafficPageState {
     pagination: createPagination(DEFAULT_PAGE_SIZE),
     list: { traffic: null, reloadTick: 0 },
     hostPicker: { hosts: [], selected: [], open: false, countSortDirection: "desc" },
-    inspector: { selected: null, detail: null, loading: false, tab: "request" },
+    inspector: { selected: null, detail: null, loading: false, tab: "exchange" },
     selection: new Set(),
     linking: false,
     deleteMode: null,
@@ -264,9 +264,9 @@ export function trafficPageReducer(state: TrafficPageState, action: TrafficPageA
     case "inspectorChanged":
       return setSlice(state, "inspector", mergePatch(state.inspector, action.patch));
     case "detailCleared":
-      return { ...state, inspector: { ...state.inspector, tab: "request", detail: null } };
+      return { ...state, inspector: { ...state.inspector, tab: "exchange", detail: null } };
     case "detailLoadStarted":
-      return { ...state, inspector: { ...state.inspector, tab: "request", loading: true, detail: null } };
+      return { ...state, inspector: { ...state.inspector, tab: "exchange", loading: true, detail: null } };
     case "detailLoaded":
       // A WebSocket/SSE exchange opens on its Stream tab.
       return {

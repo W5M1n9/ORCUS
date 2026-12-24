@@ -3,9 +3,11 @@
 const MAX_EVENT_CHARS = 8 * 1024 * 1024;
 
 export class SSEParser {
-  private line: string;
+  private lineParts: string[];
+  private lineLength: number;
   private skipLF: boolean;
-  private data: string;
+  private dataParts: string[];
+  private dataLength: number;
   private event: string;
   private id: string;
 
@@ -15,38 +17,66 @@ export class SSEParser {
     private cursor: (id: string) => void,
     private retry: (delay: number) => void,
   ) {
-    this.line = "";
+    this.lineParts = [];
+    this.lineLength = 0;
     this.skipLF = false;
-    this.data = "";
+    this.dataParts = [];
+    this.dataLength = 0;
     this.event = "";
     this.id = lastEventID;
   }
 
   feed(chunk: string): void {
-    for (const char of chunk) {
-      if (this.skipLF) {
-        this.skipLF = false;
-        if (char === "\n") continue;
+    let offset = 0;
+    if (this.skipLF) {
+      this.skipLF = false;
+      if (chunk.startsWith("\n")) offset = 1;
+    }
+
+    while (offset < chunk.length) {
+      const cr = chunk.indexOf("\r", offset);
+      const lf = chunk.indexOf("\n", offset);
+      let end = cr;
+      if (end < 0 || (lf >= 0 && lf < end)) end = lf;
+      if (end < 0) {
+        this.appendLine(chunk.slice(offset));
+        return;
       }
-      if (char === "\r" || char === "\n") {
-        this.consumeLine();
-        this.skipLF = char === "\r";
+
+      this.appendLine(chunk.slice(offset, end));
+      this.consumeLine();
+      if (chunk.charCodeAt(end) === 13) {
+        offset = end + 1;
+        if (offset === chunk.length) {
+          this.skipLF = true;
+          return;
+        }
+        if (chunk.charCodeAt(offset) === 10) offset++;
       } else {
-        this.line += char;
-        if (this.line.length + this.data.length > MAX_EVENT_CHARS) throw new Error("SSE event too large");
+        offset = end + 1;
       }
     }
   }
 
+  private appendLine(part: string): void {
+    if (!part) return;
+    this.lineParts.push(part);
+    this.lineLength += part.length;
+    if (this.lineLength + this.dataLength > MAX_EVENT_CHARS) throw new Error("SSE event too large");
+  }
+
   private consumeLine(): void {
-    const line = this.line;
-    this.line = "";
+    const line = this.lineParts.join("");
+    this.lineParts = [];
+    this.lineLength = 0;
     if (line === "") {
       this.cursor(this.id);
-      if (this.data !== "") {
-        this.emit(new MessageEvent(this.event || "message", { data: this.data.slice(0, -1), lastEventId: this.id }));
+      if (this.dataLength > 0) {
+        const data = this.dataParts.join("");
+        this.emit(new MessageEvent(this.event || "message", { data: data.slice(0, -1), lastEventId: this.id }));
       }
-      this.data = "";
+      this.dataParts = [];
+      this.dataLength = 0;
       this.event = "";
       return;
     }
@@ -55,19 +85,16 @@ export class SSEParser {
     const field = colon < 0 ? line : line.slice(0, colon);
     let value = colon < 0 ? "" : line.slice(colon + 1);
     if (value.startsWith(" ")) value = value.slice(1);
-    switch (field) {
-      case "data":
-        this.data += `${value}\n`;
-        break;
-      case "event":
-        this.event = value;
-        break;
-      case "id":
-        if (!value.includes("\0")) this.id = value;
-        break;
-      case "retry":
-        if (/^\d+$/.test(value)) this.retry(Math.max(100, Math.min(60000, Number(value))));
-        break;
+    if (field === "data") {
+      this.dataParts.push(value, "\n");
+      this.dataLength += value.length + 1;
+      if (this.dataLength > MAX_EVENT_CHARS) throw new Error("SSE event too large");
+    } else if (field === "event") {
+      this.event = value;
+    } else if (field === "id") {
+      if (!value.includes("\0")) this.id = value;
+    } else if (field === "retry" && /^\d+$/.test(value)) {
+      this.retry(Math.max(100, Math.min(60000, Number(value))));
     }
   }
 }

@@ -1,6 +1,7 @@
 package traffic
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -44,22 +45,23 @@ const (
 // bypass capture rewrite rules (ApplyRules == false).
 var replayNonces struct {
 	mu   sync.Mutex
-	live map[string]struct{}
+	live map[string]chan string
 }
 
-func registerReplayNonce() (string, error) {
+func registerReplayNonce() (string, chan string, error) {
 	var raw [32]byte
 	if _, err := rand.Read(raw[:]); err != nil {
-		return "", fmt.Errorf("replay nonce: %w", err)
+		return "", nil, fmt.Errorf("replay nonce: %w", err)
 	}
 	nonce := hex.EncodeToString(raw[:])
+	recorded := make(chan string, 1)
 	replayNonces.mu.Lock()
 	if replayNonces.live == nil {
-		replayNonces.live = map[string]struct{}{}
+		replayNonces.live = map[string]chan string{}
 	}
-	replayNonces.live[nonce] = struct{}{}
+	replayNonces.live[nonce] = recorded
 	replayNonces.mu.Unlock()
-	return nonce, nil
+	return nonce, recorded, nil
 }
 
 func deleteReplayNonce(nonce string) {
@@ -68,17 +70,15 @@ func deleteReplayNonce(nonce string) {
 	replayNonces.mu.Unlock()
 }
 
-func consumeReplayNonce(nonce string) bool {
+func consumeReplayNonce(nonce string) chan string {
 	if nonce == "" {
-		return false
+		return nil
 	}
 	replayNonces.mu.Lock()
-	_, ok := replayNonces.live[nonce]
-	if ok {
-		delete(replayNonces.live, nonce)
-	}
+	recorded := replayNonces.live[nonce]
+	delete(replayNonces.live, nonce)
 	replayNonces.mu.Unlock()
-	return ok
+	return recorded
 }
 
 func replayNonceCount() int {
@@ -121,6 +121,10 @@ type ReplayResult struct {
 	// Recorded reports whether the proxy records this exchange: false for an
 	// https host the proxy tunnels without interception (passthrough).
 	Recorded bool
+	// TrafficID identifies the exact exchange produced by this replay.
+	TrafficID string
+	// CaptureError explains why the response could not be linked to a stored exchange.
+	CaptureError string
 }
 
 // replayDropped are the headers the client must not send as given: hop-by-hop
@@ -260,11 +264,13 @@ func (t *Traffic) Replay(ctx context.Context, req ReplayRequest) (ReplayResult, 
 		httpReq.Host = host
 	}
 
+	var recorded chan string
 	if !req.ApplyRules && t.replayRecorded(target.Scheme, target.Host) {
-		nonce, err := registerReplayNonce()
+		nonce, capture, err := registerReplayNonce()
 		if err != nil {
 			return ReplayResult{}, err
 		}
+		recorded = capture
 		defer deleteReplayNonce(nonce)
 		httpReq.Header.Set(replayNonceHeader, nonce)
 	}
@@ -298,7 +304,77 @@ func (t *Traffic) Replay(ctx context.Context, req ReplayRequest) (ReplayResult, 
 	}
 	res.DurationMS = time.Since(start).Milliseconds()
 	res.Raw = fmt.Sprintf("%s %s\n%s\n%s", resp.Proto, resp.Status, headerLines(resp.Header), data)
+	if recorded != nil {
+		select {
+		case res.TrafficID = <-recorded:
+		case <-ctx.Done():
+		case <-time.After(2 * time.Second):
+		}
+		if res.TrafficID == "" {
+			res.Recorded = false
+			res.CaptureError = "the recording proxy did not confirm that the replay was stored"
+		}
+	}
 	return res, nil
+}
+
+// ReplayCaptured sends one previously captured exchange again. It reads the
+// complete request body from the traffic store, including bodies stored as
+// blobs, so a captured authentication step is replayed without using a preview.
+func (t *Traffic) ReplayCaptured(ctx context.Context, id string, overrides []ReplayHeader, replacementBody []byte, replaceBody bool) (ReplayResult, error) {
+	var request ReplayRequest
+	err := t.ReadEvidence(ctx, []string{id}, func(exchange EvidenceExchange) error {
+		if strings.Contains(exchange.ReqHead, unavailableMarker) {
+			return replayInvalid("the original captured request is unavailable")
+		}
+		body, err := io.ReadAll(io.LimitReader(exchange.Request, maxReplayBody+1))
+		if err != nil {
+			return err
+		}
+		if len(body) > maxReplayBody {
+			return ErrReplayTooLarge
+		}
+		head := strings.ReplaceAll(strings.ReplaceAll(exchange.ReqHead, "\r\n", "\n"), "\n", "\r\n")
+		head = strings.TrimRight(head, "\r\n")
+		raw := append([]byte(head+"\r\n\r\n"), body...)
+		parsed, err := http.ReadRequest(bufio.NewReader(bytes.NewReader(raw)))
+		if err != nil {
+			return replayInvalid("captured request is unreadable: %v", err)
+		}
+		defer parsed.Body.Close()
+		target, err := url.Parse(exchange.URL)
+		if err != nil || target.Scheme == "" || target.Host == "" {
+			return replayInvalid("captured exchange has no absolute URL")
+		}
+		request = ReplayRequest{Method: parsed.Method, URL: target.Scheme + "://" + target.Host + parsed.URL.RequestURI(), Body: body}
+		if replaceBody {
+			request.Body = bytes.Clone(replacementBody)
+		}
+		for name, values := range parsed.Header {
+			for _, value := range values {
+				request.Headers = append(request.Headers, ReplayHeader{Name: name, Value: value})
+			}
+		}
+		request.Headers = append(request.Headers, ReplayHeader{Name: "Host", Value: target.Host})
+		for _, override := range overrides {
+			name := strings.TrimSpace(override.Name)
+			if name == "" {
+				continue
+			}
+			kept := request.Headers[:0]
+			for _, existing := range request.Headers {
+				if !strings.EqualFold(existing.Name, name) {
+					kept = append(kept, existing)
+				}
+			}
+			request.Headers = append(kept, ReplayHeader{Name: name, Value: override.Value})
+		}
+		return nil
+	})
+	if err != nil {
+		return ReplayResult{}, err
+	}
+	return t.Replay(ctx, request)
 }
 
 // replayClient builds a one-shot client that goes through the local proxy and

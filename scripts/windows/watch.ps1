@@ -61,7 +61,7 @@ function Get-OrcusUpdatePlan {
         if ($path -in @('go.mod', 'go.sum') -or $path -eq 'Dockerfile.runner' -or $path -match '^(cmd/orcus-runner|internal/managementnet|sandbox|landlock)(/|$)') {
             $plan.runner = $true
         }
-        if ($path -in @('go.mod', 'go.sum') -or $path -eq 'Dockerfile.worker' -or $path -match '^(cmd/orcus-exec-wrap|cmd/orcus-nmap|cmd/orcus-adb|internal/clihelp|android|sandbox|landlock)(/|$)') {
+        if ($path -in @('go.mod', 'go.sum') -or $path -eq 'Dockerfile.worker' -or $path -match '^(cmd/orcus-exec-wrap|cmd/orcus-nmap|cmd/orcus-adb|cmd/orcus-miniprogram-surface|internal/clihelp|android|miniprogram|sandbox|landlock)(/|$)') {
             $plan.worker = $true
         }
         if ($path -in @('go.mod', 'go.sum') -or $path -eq 'Dockerfile.egress-proxy' -or $path -match '^(cmd/orcus-egress-proxy|egress|sandbox)(/|$)') {

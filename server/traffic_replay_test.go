@@ -75,6 +75,60 @@ func TestTrafficReplayRouteTrafficOff(t *testing.T) {
 	}
 }
 
+func TestEnsureTaskTrafficCaptureRequiresReadyProxy(t *testing.T) {
+	withoutProxy := &Server{m: &Manager{}}
+	if err := withoutProxy.ensureTaskTrafficCapture(); err == nil || !strings.Contains(err.Error(), "did not initialize") {
+		t.Fatalf("capture without proxy = %v, want initialization failure", err)
+	}
+	s, _ := replayServer(t, true, true)
+	if !s.m.TrafficEnabled() {
+		t.Fatal("new manager with recording proxy did not default capture on")
+	}
+	if err := s.m.SetTrafficEnabled(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ensureTaskTrafficCapture(); err != nil {
+		t.Fatalf("ready capture rejected: %v", err)
+	}
+	if !s.m.TrafficEnabled() {
+		t.Fatal("task capture guard did not turn capture back on")
+	}
+}
+
+func TestReplayCapturedTrafficRouteReturnsFreshEvidence(t *testing.T) {
+	s, _ := replayServer(t, true, true)
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "fresh-target-response")
+	}))
+	t.Cleanup(target.Close)
+	url := target.URL + "/auth-refresh"
+	id, err := s.m.Traffic().RecordWireExchange(traffic.WireExchange{
+		Method: "GET", URL: url,
+		RequestHead:  []byte("GET /auth-refresh HTTP/1.1\r\nHost: " + strings.TrimPrefix(target.URL, "http://") + "\r\n\r\n"),
+		ResponseHead: []byte("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodPost, "/api/traffic/replay/captured", strings.NewReader(`{"traffic_id":"`+id+`"}`))
+	s.replayCapturedTraffic(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("captured replay route = %d %s", w.Code, w.Body)
+	}
+	var response struct {
+		TrafficID string `json:"traffic_id"`
+		Raw       string `json:"raw"`
+		Status    int    `json:"status"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.TrafficID == "" || response.TrafficID == id || response.Status != http.StatusOK || !strings.Contains(response.Raw, "fresh-target-response") {
+		t.Fatalf("captured replay response = %+v", response)
+	}
+}
+
 func TestTrafficReplayRouteValidation(t *testing.T) {
 	_, replay := replayServer(t, true, false)
 	for name, c := range map[string]struct {
@@ -122,11 +176,12 @@ func TestTrafficReplayRouteEndToEnd(t *testing.T) {
 		DurationMS int64                  `json:"duration_ms"`
 		Truncated  bool                   `json:"truncated"`
 		Recorded   bool                   `json:"recorded"`
+		TrafficID  string                 `json:"traffic_id"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
 		t.Fatal(err)
 	}
-	if res.Status != 200 || res.Truncated || !res.Recorded || !strings.Contains(res.Raw, "X-Seen: PUT edited") || !strings.HasSuffix(res.Raw, "got:payload") {
+	if res.Status != 200 || res.Truncated || !res.Recorded || res.TrafficID == "" || !strings.Contains(res.Raw, "X-Seen: PUT edited") || !strings.HasSuffix(res.Raw, "got:payload") {
 		t.Fatalf("result %+v", res)
 	}
 	seen := false

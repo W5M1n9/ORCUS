@@ -84,8 +84,11 @@ func TestReplayThroughProxy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if res.Status != 200 || res.Truncated || !res.Recorded || !strings.HasPrefix(res.Raw, "HTTP/1.1 200 OK\n") || !strings.Contains(res.Raw, "X-Echo: yes") {
+			if res.Status != 200 || res.Truncated || !res.Recorded || res.TrafficID == "" || !strings.HasPrefix(res.Raw, "HTTP/1.1 200 OK\n") || !strings.Contains(res.Raw, "X-Echo: yes") {
 				t.Fatalf("result status=%d truncated=%v recorded=%v raw:\n%s", res.Status, res.Truncated, res.Recorded, res.Raw)
+			}
+			if exists, err := tr.ExchangeExists(t.Context(), res.TrafficID); err != nil || !exists {
+				t.Fatalf("replay traffic ID %q does not identify the recorded exchange: exists=%v err=%v", res.TrafficID, exists, err)
 			}
 			echoHeader := false
 			for i, h := range res.Headers {
@@ -103,6 +106,37 @@ func TestReplayThroughProxy(t *testing.T) {
 			}
 			waitFor(t, "replayed exchange recorded", func() bool { return recordedExchanges(t, tr, "PATCH", target) == 1 })
 		})
+	}
+}
+
+func TestReplayCapturedRequestUsesCurrentHeaderOverrides(t *testing.T) {
+	tr, _, _ := startProxy(t)
+	var auth string
+	var body string
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth = r.Header.Get("Authorization")
+		payload, _ := io.ReadAll(r.Body)
+		body = string(payload)
+		_, _ = io.WriteString(w, "current response")
+	}))
+	t.Cleanup(target.Close)
+	url := target.URL + "/protected"
+	originalBody := "refresh_token=expired"
+	id, err := tr.RecordWireExchange(WireExchange{
+		Method: "POST", URL: url,
+		RequestHead:  []byte(fmt.Sprintf("POST /protected HTTP/1.1\r\nHost: %s\r\nAuthorization: Bearer expired\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: %d\r\n\r\n", strings.TrimPrefix(target.URL, "http://"), len(originalBody))),
+		RequestBody:  []byte(originalBody),
+		ResponseHead: []byte("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := tr.ReplayCaptured(t.Context(), id, []ReplayHeader{{Name: "Authorization", Value: "Bearer refreshed"}}, []byte("refresh_token=fresh"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if auth != "Bearer refreshed" || body != "refresh_token=fresh" || result.Status != 200 || result.TrafficID == "" || !strings.Contains(result.Raw, "current response") {
+		t.Fatalf("captured replay auth=%q body=%q result=%+v", auth, body, result)
 	}
 }
 

@@ -15,7 +15,6 @@ import { type PetCatalogEntry, petDisplayName, petSpritesheetUrl } from "@/lib/p
 import { PET_REACTION_MS, PET_REACTIONS, type PetPose, pickReaction, resolvePetPose } from "@/lib/pet/pose";
 import type { PetAction } from "@/lib/pet/sprite-contract";
 import { PET_LOOK_DIRECTIONS, petAnimation, petLookFrame } from "@/lib/pet/sprite-contract";
-import { subscribeTick } from "@/lib/pet/ticker";
 
 import type { StageAction } from "../_state/pets-page.reducer";
 
@@ -96,13 +95,15 @@ export function PetStage({
     setOffset((current) => confine(current.x, current.y));
   }, [confine]);
 
-  React.useEffect(
-    () =>
-      subscribeTick((now) => {
-        setReaction((current) => (current && now - current.startedAt >= PET_REACTION_MS ? null : current));
-      }),
-    [],
-  );
+  React.useEffect(() => {
+    if (!reaction) return;
+    const remaining = Math.max(0, PET_REACTION_MS - (performance.now() - reaction.startedAt));
+    const startedAt = reaction.startedAt;
+    const timer = window.setTimeout(() => {
+      setReaction((current) => (current?.startedAt === startedAt ? null : current));
+    }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [reaction]);
 
   // The look rows are poses, so "look around" walks through them.
   React.useEffect(() => {

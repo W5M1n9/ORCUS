@@ -77,20 +77,20 @@ func TestAdversarialReplayNonceHeaderDuplicatesStripped(t *testing.T) {
 // A nonce is single use, and takeReplayNonce refuses to return a value when
 // more than one occurrence is present.
 func TestAdversarialReplayNonceRegistrySingleUse(t *testing.T) {
-	n, err := registerReplayNonce()
+	n, _, err := registerReplayNonce()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(n) != 64 {
 		t.Fatalf("nonce length = %d, want 64 hex chars", len(n))
 	}
-	if !consumeReplayNonce(n) {
+	if consumeReplayNonce(n) == nil {
 		t.Fatal("first consume did not match")
 	}
-	if consumeReplayNonce(n) {
+	if consumeReplayNonce(n) != nil {
 		t.Fatal("second consume matched: nonce is not single use")
 	}
-	if consumeReplayNonce("") {
+	if consumeReplayNonce("") != nil {
 		t.Fatal("empty nonce matched")
 	}
 

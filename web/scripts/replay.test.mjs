@@ -14,6 +14,12 @@ const output = ts.transpileModule(fs.readFileSync(path.join(web, "src/lib/replay
 const exports = {};
 vm.runInNewContext(output, { exports });
 const { parseRawRequest, splitReplayHeaders } = exports;
+const authOutput = ts.transpileModule(fs.readFileSync(path.join(web, "src/lib/replay-auth.ts"), "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const authExports = {};
+vm.runInNewContext(authOutput, { exports: authExports, URL });
+const { applyAuthRefresh } = authExports;
 
 // Objects built inside the vm context have another Object prototype, so
 // compare through JSON.
@@ -119,6 +125,63 @@ test("Host and hop-by-hop headers are not sent, including those named in Connect
 test("a NUL byte marks the request as binary", () => {
   const r = parseRawRequest("POST /u HTTP/1.1\nContent-Type: application/octet-stream\n\nab\u0000cd");
   assert.equal(r.binary, true);
+});
+
+test("fresh cookies, authorization tokens, and JSON request tokens replace expired values", () => {
+  const refreshed = applyAuthRefresh(
+    [
+      { name: "Authorization", value: "Bearer expired" },
+      { name: "Cookie", value: "sid=old" },
+    ],
+    '{"refresh_token":"old-refresh","nested":{"access_token":"old-access"}}',
+    "HTTP/1.1 200 OK\nSet-Cookie: sid=new; Path=/; HttpOnly\nContent-Type: application/json\n\n{\"access_token\":\"fresh-access-token-123456\",\"refresh_token\":\"fresh-refresh-token-123456\"}",
+  );
+  assert.deepEqual(plain(refreshed.headers), [
+    { name: "Authorization", value: "Bearer fresh-access-token-123456" },
+    { name: "Cookie", value: "sid=new" },
+  ]);
+  assert.equal(refreshed.body, '{"refresh_token":"fresh-refresh-token-123456","nested":{"access_token":"fresh-access-token-123456"}}');
+  assert.equal(refreshed.needsOperator, false);
+});
+
+test("fresh access tokens replace token query parameters", () => {
+  const refreshed = applyAuthRefresh(
+    [],
+    "",
+    "HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\"access_token\":\"fresh-query-token\"}",
+    "https://api.example.test/items?access_token=expired&filter=active",
+  );
+  assert.equal(refreshed.url, "https://api.example.test/items?access_token=fresh-query-token&filter=active");
+});
+
+test("operator token extraction regex supports capture group one", () => {
+  const result = applyAuthRefresh(
+    [{ name: "Authorization", value: "Bearer expired" }],
+    "",
+    "HTTP/1.1 200 OK\nContent-Type: text/plain\n\nissued=regex-token-123",
+    "",
+    "issued=([A-Za-z0-9-]+)",
+  );
+  assert.equal(result.headers[0].value, "Bearer regex-token-123");
+  assert.equal(result.needsOperator, false);
+});
+
+test("invalid operator token extraction regex is explicit", () => {
+  const result = applyAuthRefresh([], "", "HTTP/1.1 200 OK\n\nokay", "", "[");
+  assert.equal(result.needsOperator, true);
+  assert.match(result.reason, /regular expression/i);
+});
+
+test("MFA and rejected authentication responses stop replay for operator takeover", () => {
+  for (const raw of [
+    "HTTP/1.1 200 OK\nContent-Type: text/html\n\nEnter your one-time verification code",
+    "HTTP/1.1 401 Unauthorized\n\nexpired",
+    "HTTP/1.1 302 Found\nLocation: /login\n\n",
+  ]) {
+    const result = applyAuthRefresh([], "", raw);
+    assert.equal(result.needsOperator, true);
+    assert.match(result.reason, /task browser/i);
+  }
 });
 
 test("the blob marker of a spilled body is removed and flagged", () => {

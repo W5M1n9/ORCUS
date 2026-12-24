@@ -142,7 +142,7 @@ export default function SetupPage() {
               </Button>
               <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
                 {t(
-                  "Traffic capture is off by default. Enable it in System settings after setup if you need provable HTTP findings — captured traffic is required for findings to prove goals.",
+                  "HTTP traffic capture is enabled by default when the recording proxy is available. New tasks check the proxy before starting so HTTP findings can keep replayable evidence.",
                 )}
               </p>
             </form>

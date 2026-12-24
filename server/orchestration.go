@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Autumn-27/norma/permission"
+	actool "github.com/Autumn-27/norma/tool"
 	"github.com/Autumn-27/orcus/agent"
 	"github.com/Autumn-27/orcus/db"
 	"github.com/Autumn-27/orcus/intercept"
-	"github.com/Autumn-27/norma/permission"
-	actool "github.com/Autumn-27/norma/tool"
 )
 
 // jsonResult marshals v to a JSON tool result.
@@ -373,6 +373,9 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 						}
 					}
 				}
+			}
+			if err := s.ensureTaskTrafficCapture(); err != nil {
+				return actool.Errorf("task not created because HTTP evidence capture is unavailable: " + err.Error()), nil
 			}
 			t, err := s.m.CreateTaskWithOptions(a.Description, a.Goal, db.TaskCreateOptions{
 				SourceTaskIDs:        sourceIDs,

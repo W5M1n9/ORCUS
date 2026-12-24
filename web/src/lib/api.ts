@@ -51,6 +51,8 @@ import type {
   FindingQuery,
   FindingReportState,
   FindingRetest,
+  FindingReplayProfile,
+  FindingReplayRun,
   FindingStats,
   FindingStatus,
   FindingsPage,
@@ -125,6 +127,7 @@ import type {
   TrafficHARExportMeta,
   TrafficHARImportResult,
   TrafficHost,
+  TrafficReplayHeader,
   TrafficReplayRequest,
   TrafficReplayResult,
   TrafficResp,
@@ -569,7 +572,8 @@ export const api = {
     }>(`/tasks/${id}/extend`, { seconds }),
   // ---- shared browser (Function → Browser) ----
   browserStatus: () => get<SharedBrowserStatus>("/browser/status").then((s) => ({ ...s, tabs: arr(s.tabs) })),
-  browserStart: () => post<SharedBrowserStatus>("/browser/start"),
+  browserStart: (taskId?: string) =>
+    post<SharedBrowserStatus>("/browser/start", taskId ? { task_id: Number(taskId) } : {}),
   browserControl: (action: SharedBrowserAction, target?: string) =>
     post<SharedBrowserStatus>("/browser/control", { action, target: target ?? "" }),
   browserInput: (events: SharedBrowserInput[]) => post<void>("/browser/input", { events }),
@@ -945,6 +949,34 @@ export const api = {
     get<EvidenceBodyPreview>(
       `/exploration/findings/${id}/traffic/${bindingId}/body?side=${side}&offset=${offset}${contextTask ? `&context_task=${encodeURIComponent(contextTask)}` : ""}`,
     ),
+  findingTrafficBodyBase64: async (
+    id: string,
+    bindingId: string,
+    side: "request" | "response",
+    contextTask?: string,
+  ) => {
+    const response = await apiFetch(
+      `/exploration/findings/${id}/traffic/${bindingId}/body?side=${side}&download=1${contextTask ? `&context_task=${encodeURIComponent(contextTask)}` : ""}`,
+    );
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ error: t("Download failed") }));
+      throw new Error(error.error ?? t("Download failed"));
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    let binary = "";
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    }
+    return btoa(binary);
+  },
+  findingReplayProfile: (id: string, contextTask?: string) =>
+    get<FindingReplayProfile>(`/exploration/findings/${id}/replay/profile${contextTask ? `?context_task=${encodeURIComponent(contextTask)}` : ""}`),
+  saveFindingReplayProfile: (id: string, profile: Omit<FindingReplayProfile, "finding_id">, contextTask?: string) =>
+    http<FindingReplayProfile>(`/exploration/findings/${id}/replay/profile${contextTask ? `?context_task=${encodeURIComponent(contextTask)}` : ""}`, { method: "PUT", body: JSON.stringify(profile) }),
+  findingReplayRuns: (id: string, contextTask?: string) =>
+    get<FindingReplayRun[]>(`/exploration/findings/${id}/replay/runs${contextTask ? `?context_task=${encodeURIComponent(contextTask)}` : ""}`),
+  saveFindingReplayRun: (id: string, run: Pick<FindingReplayRun, "source_traffic_id" | "replay_traffic_id" | "verdict" | "verification_rules" | "note">, contextTask?: string) =>
+    post<FindingReplayRun>(`/exploration/findings/${id}/replay/runs${contextTask ? `?context_task=${encodeURIComponent(contextTask)}` : ""}`, run),
   downloadFindingTrafficBody: async (
     id: string,
     bindingId: string,
@@ -1118,6 +1150,7 @@ export const api = {
       sort?: string;
       order?: string;
       company?: number | null;
+      taskId?: string;
     } = {},
   ) =>
     get<TrafficResp>(
@@ -1135,7 +1168,8 @@ export const api = {
         (opts.until ? `&until=${encodeURIComponent(opts.until)}` : "") +
         (opts.sort ? `&sort=${encodeURIComponent(opts.sort)}` : "") +
         (opts.order ? `&order=${encodeURIComponent(opts.order)}` : "") +
-        (opts.company ? `&company=${opts.company}` : ""),
+        (opts.company ? `&company=${opts.company}` : "") +
+        (opts.taskId ? `&task_id=${encodeURIComponent(opts.taskId)}` : ""),
     ),
   trafficExchange: (id: string) => get<TrafficDetail>(`/traffic/exchange?id=${encodeURIComponent(id)}`),
   // One page of a WebSocket/SSE exchange's messages, in order.
@@ -1161,13 +1195,20 @@ export const api = {
       apply_rules: Boolean(req.apply_rules),
     });
   },
+  trafficReplayCaptured: (trafficId: string, headers: TrafficReplayHeader[] = [], body?: string) =>
+    post<TrafficReplayResult>(`/traffic/replay/captured`, {
+      traffic_id: trafficId,
+      headers,
+      ...(body === undefined ? {} : { body }),
+    }),
   // Runs the configured traffic retention sweep once and reports how many
   // exchanges were deleted. 400 when retention is disabled (0 days).
   trafficPrune: () => post<{ deleted: number }>(`/traffic/retention/run`, {}),
   // Imports a raw HAR 1.2 JSON document into the traffic store.
-  trafficImportHAR: async (rawJSON: string): Promise<TrafficHARImportResult> => {
+  trafficImportHAR: async (rawJSON: string, taskId = ""): Promise<TrafficHARImportResult> => {
     if (MOCK) throw new Error(t("HAR import is not available in mock mode"));
-    return http<TrafficHARImportResult>(`/traffic/import/har`, {
+    const suffix = taskId ? `?task_id=${encodeURIComponent(taskId)}` : "";
+    return http<TrafficHARImportResult>(`/traffic/import/har${suffix}`, {
       method: "POST",
       body: rawJSON,
     });
@@ -1188,6 +1229,7 @@ export const api = {
       since?: string;
       until?: string;
       company?: number | null;
+      taskId?: string;
     } = {},
   ): Promise<TrafficHARExportMeta> => {
     if (MOCK) throw new Error(t("HAR export is not available in mock mode"));
@@ -1204,6 +1246,7 @@ export const api = {
     if (opts.since) qs.set("since", opts.since);
     if (opts.until) qs.set("until", opts.until);
     if (opts.company) qs.set("company", String(opts.company));
+    if (opts.taskId) qs.set("task_id", opts.taskId);
     const suffix = qs.toString();
     const r = await apiFetch(`/traffic/export/har${suffix ? `?${suffix}` : ""}`);
     if (!r.ok) {

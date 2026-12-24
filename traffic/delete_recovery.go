@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -50,8 +51,15 @@ func (t *Traffic) recoverableMoves(stage *os.Root, stageDir string, journal host
 	if journal.Version != 1 {
 		return nil, fmt.Errorf("unsupported version %d", journal.Version)
 	}
-	if journal.ArchiveID < 0 || journal.TaskID < 0 || (journal.ArchiveID == 0) != (journal.TaskID == 0) {
+	if journal.ArchiveID < 0 || journal.TaskID < 0 || (journal.ArchiveID > 0 && journal.TaskID == 0) ||
+		(journal.ArchiveID == 0 && journal.TaskID > 0 && journal.TrafficTaskID == "") {
 		return nil, errors.New("invalid archive and task IDs")
+	}
+	if journal.TrafficTaskID != "" {
+		taskID, err := strconv.ParseInt(journal.TrafficTaskID, 10, 64)
+		if err != nil || taskID <= 0 || taskID != journal.TaskID {
+			return nil, errors.New("invalid traffic task ID")
+		}
 	}
 	if !slices.Equal(journal.Hosts, uniqueArchiveHosts(journal.Hosts)) || (journal.ArchiveID != 0 && len(journal.Hosts) == 0) {
 		return nil, errors.New("invalid archive hosts")

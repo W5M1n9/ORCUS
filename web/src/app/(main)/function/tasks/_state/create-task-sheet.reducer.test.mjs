@@ -48,3 +48,24 @@ test("android_apk coverage profile can be selected and resets on taskCreated", (
   const reset = reduce([{ type: "taskCreated" }], selected);
   assert.equal(reset.form.coverageProfile, "web_api");
 });
+
+test("wechat_miniapp coverage profile can be selected", () => {
+  const selected = createTaskSheetReducer(initialCreateTaskSheetState, {
+    type: "formFieldChanged",
+    patch: { taskMode: "coverage", coverageProfile: "wechat_miniapp" },
+  });
+  assert.equal(selected.form.coverageProfile, "wechat_miniapp");
+});
+
+test("mobile assessment deep links open task creation with the requested coverage profile", () => {
+  for (const profile of ["android_apk", "wechat_miniapp"]) {
+    const selected = createTaskSheetReducer(initialCreateTaskSheetState, {
+      type: "mobileProfileSelected",
+      profile,
+    });
+    assert.equal(selected.open, true);
+    assert.equal(selected.form.taskMode, "coverage");
+    assert.equal(selected.form.coverageEnabled, true);
+    assert.equal(selected.form.coverageProfile, profile);
+  }
+});

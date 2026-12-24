@@ -1,4 +1,5 @@
 .git
+/_tmp/
 /.orcus
 **/node_modules
 web/.next

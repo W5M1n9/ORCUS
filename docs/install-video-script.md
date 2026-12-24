@@ -31,7 +31,7 @@ script in the same pull request.
 ## Commands to record
 
 ```bash
-git clone https://github.com/BaaRai/ORCUS.git
+git clone https://github.com/W5M1n9/ORCUS.git
 cd ORCUS
 cp .env.example .env
 # edit .env: POSTGRES_PASSWORD=change-me-please, and after ORCUS_RUNNER_TOKEN= paste what

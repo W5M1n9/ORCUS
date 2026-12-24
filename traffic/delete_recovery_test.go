@@ -1,6 +1,7 @@
 package traffic
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -92,6 +93,43 @@ func TestRecoverDeleteStageWithoutLegacyTrees(t *testing.T) {
 	var count int
 	if err := tr.DB().QueryRow("SELECT count(*) FROM exchanges WHERE host=?", host).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("exchange count=%d, err=%v", count, err)
+	}
+}
+
+func TestRecoverTaskAttributedTrafficDeletionAfterTaskCommit(t *testing.T) {
+	tr, err := Open(t.TempDir(), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tr.Close()
+	doc := HAR{Log: &HARLog{
+		Version: "1.2",
+		Entries: []HAREntry{{
+			StartedDateTime: "2026-12-22T08:00:00Z",
+			Request:         HARRequest{Method: "GET", URL: "https://miniapp.example.test/api/profile"},
+			Response:        HARResponse{Status: 200},
+		}},
+	}}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tr.ImportHAR(raw, HARImportOptions{TaskID: "23"}); err != nil {
+		t.Fatal(err)
+	}
+	stage, err := tr.StageDeleteTaskAndHosts("23", nil)
+	if err != nil || stage.Deleted() != 1 {
+		t.Fatalf("stage deletion = stage=%v err=%v", stage, err)
+	}
+	simulateTrafficStageProcessExit(t, stage)
+	if err := tr.RecoverHostDeleteStages(func(archiveID, taskID int64) (bool, error) {
+		return archiveID == 0 && taskID == 23, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows, total, err := tr.Page(PageQuery{TaskID: "23", RespMin: -1, RespMax: -1}, 0, 10)
+	if err != nil || total != 0 || len(rows) != 0 {
+		t.Fatalf("recovered task traffic = rows=%+v total=%d err=%v", rows, total, err)
 	}
 }
 

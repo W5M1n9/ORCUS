@@ -4,10 +4,10 @@
 
 ## Dein erster Beitrag
 
-- **Feedback geben.** Schau in den [offenen Issues](https://github.com/BaaRai/ORCUS/issues) nach, ob jemand das Problem oder den Vorschlag schon beschrieben hat. Ergänze neue Informationen dort. Erkläre bei einer neuen Idee, was du erreichen wolltest und was dir dabei helfen würde.
+- **Feedback geben.** Schau in den [offenen Issues](https://github.com/W5M1n9/ORCUS/issues) nach, ob jemand das Problem oder den Vorschlag schon beschrieben hat. Ergänze neue Informationen dort. Erkläre bei einer neuen Idee, was du erreichen wolltest und was dir dabei helfen würde.
 - **Ein Problem melden.** Beschreibe kurz, wie sich das Problem reproduzieren lässt und in welcher Umgebung es auftritt. Bei Problemen mit der Benutzeroberfläche helfen ein bereinigter Screenshot und die Browserversion. Entferne vor dem Veröffentlichen Zugangsdaten, private URLs und vertrauliche Aufgabendaten.
 - **Eine Sicherheitslücke melden.** Eröffne dafür kein öffentliches Issue. Folge den Hinweisen in [SECURITY.md](SECURITY.md), um die Lücke vertraulich zu melden.
-- **Eine kleine Änderung einreichen.** Für den Einstieg eignen sich eine Korrektur in der Dokumentation oder eine gezielte Verbesserung der Benutzeroberfläche. Prüfe, ob sich [offene Pull Requests](https://github.com/BaaRai/ORCUS/pulls) mit deiner Änderung überschneiden. Verlinke im Pull Request (PR) das zugehörige Issue, damit die Diskussion leicht zu finden ist.
+- **Eine kleine Änderung einreichen.** Für den Einstieg eignen sich eine Korrektur in der Dokumentation oder eine gezielte Verbesserung der Benutzeroberfläche. Prüfe, ob sich [offene Pull Requests](https://github.com/W5M1n9/ORCUS/pulls) mit deiner Änderung überschneiden. Verlinke im Pull Request (PR) das zugehörige Issue, damit die Diskussion leicht zu finden ist.
 
 ## Pull Requests
 

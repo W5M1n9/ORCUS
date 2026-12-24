@@ -55,6 +55,8 @@ function track(client, queryKey, options) {
 test("createQueryClient keeps the app's defaults", () => {
   const { queries, mutations } = createQueryClient().getDefaultOptions();
   assert.equal(queries.retry, false);
+  assert.equal(queries.staleTime, 5_000);
+  assert.equal(queries.gcTime, 5 * 60_000);
   assert.equal(queries.refetchOnWindowFocus, false);
   assert.equal(queries.refetchOnReconnect, false);
   assert.equal(queries.networkMode, "always");

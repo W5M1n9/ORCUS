@@ -1538,14 +1538,14 @@ First release of this fork. The engine underneath is still upstream's, but this 
 - [@Autumn-27](https://github.com/Autumn-27)
 - [@neouks](https://github.com/neouks)
 
-[Unreleased]: https://github.com/BaaRai/ORCUS/compare/v0.7.2...HEAD
-[0.7.2]: https://github.com/BaaRai/ORCUS/compare/v0.7.1...v0.7.2
-[0.7.1]: https://github.com/BaaRai/ORCUS/compare/v0.7.0...v0.7.1
-[0.7.0]: https://github.com/BaaRai/ORCUS/compare/v0.6.0...v0.7.0
-[0.6.0]: https://github.com/BaaRai/ORCUS/compare/v0.5.1...v0.6.0
-[0.5.1]: https://github.com/BaaRai/ORCUS/compare/v0.5.0...v0.5.1
-[0.5.0]: https://github.com/BaaRai/ORCUS/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/BaaRai/ORCUS/compare/v0.3.15...v0.4.0
+[Unreleased]: https://github.com/W5M1n9/ORCUS/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/W5M1n9/ORCUS/compare/v0.7.1...v0.7.2
+[0.7.1]: https://github.com/W5M1n9/ORCUS/compare/v0.7.0...v0.7.1
+[0.7.0]: https://github.com/W5M1n9/ORCUS/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/W5M1n9/ORCUS/compare/v0.5.1...v0.6.0
+[0.5.1]: https://github.com/W5M1n9/ORCUS/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/W5M1n9/ORCUS/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/W5M1n9/ORCUS/compare/v0.3.15...v0.4.0
 [0.3.10]: https://github.com/Autumn-27/ORCUS/compare/v0.3.9...v0.3.10
 [0.3.9]: https://github.com/Autumn-27/ORCUS/compare/v0.3.8...v0.3.9
 [0.3.8]: https://github.com/Autumn-27/ORCUS/compare/v0.3.7...v0.3.8

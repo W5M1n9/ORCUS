@@ -33,10 +33,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Autumn-27/orcus/db"
-	"github.com/Autumn-27/orcus/traffic/rewrite"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
+	"github.com/Autumn-27/orcus/db"
+	"github.com/Autumn-27/orcus/traffic/rewrite"
 	"github.com/lqqyt2423/go-mitmproxy/cert"
 	mproxy "github.com/lqqyt2423/go-mitmproxy/proxy"
 	_ "modernc.org/sqlite"
@@ -876,6 +876,7 @@ type sink struct {
 	paced   sync.Map // ClientConn.Id of a marked connection -> struct{}
 	streams sync.Map // *mproxy.Flow of a live WebSocket/SSE stream -> *streamState (stream.go)
 	bypass  sync.Map // flowKey of a replay flow bypassing rewrite rules -> struct{}
+	replays sync.Map // flowKey of a replay flow -> chan string for its recorded exchange ID
 }
 
 // reportFingerprintOriginFailure preserves a transport failure that
@@ -1003,8 +1004,8 @@ func proxyCausedErr(err error) bool {
 // record persists one exchange entirely in SQLite: metadata, bodies and the
 // full-text index. Nothing is written to a per-request directory — only bodies
 // above maxInlineBody spill to the content-addressed blob store.
-func (t *Traffic) record(f *mproxy.Flow) {
-	t.recordViews(flowRequestView(f.Request), flowResponseView(f.Response), nil, t.takeFlowTaskID(f), t.takeFlowDurationMs(f))
+func (t *Traffic) record(f *mproxy.Flow) string {
+	return t.recordViews(flowRequestView(f.Request), flowResponseView(f.Response), nil, t.takeFlowTaskID(f), t.takeFlowDurationMs(f))
 }
 
 // flowClientConn is the client connection of a flow, nil when unknown.
@@ -1058,12 +1059,13 @@ const unavailableMarker = "[original request unavailable]\n"
 // and the full-text text of the views only, which waits in ex_fts_pending for
 // the background indexer (fts_queue.go). A failure rolls everything back, so
 // there is never a rewritten exchange without its trace.
-func (t *Traffic) recordViews(rq requestView, rs responseView, lines []rewrite.TraceLine, taskID string, durationMs int64) {
+func (t *Traffic) recordViews(rq requestView, rs responseView, lines []rewrite.TraceLine, taskID string, durationMs int64) string {
 	job, id := t.writeViews(rq, rs, lines, taskID, durationMs)
 	if job != nil {
 		t.ftsq.add(*job)
 	}
 	t.observe(id, taskID, rq, rs, lines)
+	return id
 }
 
 // writeViews returns the full-text job of the exchange, nil when there is
@@ -2316,11 +2318,12 @@ type stagedTrafficPath struct {
 }
 
 type hostDeleteStageJournal struct {
-	Version   int                   `json:"version"`
-	ArchiveID int64                 `json:"archive_id,omitempty"`
-	TaskID    int64                 `json:"task_id,omitempty"`
-	Hosts     []string              `json:"hosts,omitempty"`
-	Moves     []hostDeleteStageMove `json:"moves"`
+	Version       int                   `json:"version"`
+	ArchiveID     int64                 `json:"archive_id,omitempty"`
+	TaskID        int64                 `json:"task_id,omitempty"`
+	TrafficTaskID string                `json:"traffic_task_id,omitempty"`
+	Hosts         []string              `json:"hosts,omitempty"`
+	Moves         []hostDeleteStageMove `json:"moves"`
 }
 
 type hostDeleteStageMove struct {
@@ -2344,10 +2347,20 @@ func stagedTreeName(index int, hostTree string) string {
 // directories, so anything under _delete_staging is already out of the live set).
 // An empty stageDir is returned when there was nothing to stage.
 func (t *Traffic) stageTrees(dirs []string) (stageDir string, moves []stagedTrafficPath, err error) {
-	return t.stageTreesForArchive(dirs, nil, 0, 0)
+	return t.stageTreesForArchive(dirs, nil, 0, 0, "")
 }
 
-func (t *Traffic) stageTreesForArchive(dirs, hosts []string, archiveID, taskID int64) (stageDir string, moves []stagedTrafficPath, err error) {
+func (t *Traffic) stageTreesForArchive(dirs, hosts []string, archiveID, taskID int64, trafficTaskID string) (stageDir string, moves []stagedTrafficPath, err error) {
+	trafficTaskID = strings.TrimSpace(trafficTaskID)
+	if taskID == 0 && trafficTaskID != "" {
+		taskID, err = strconv.ParseInt(trafficTaskID, 10, 64)
+		if err != nil || taskID <= 0 {
+			return "", nil, errors.New("invalid task ID for traffic staging")
+		}
+	}
+	if trafficTaskID != "" && strconv.FormatInt(taskID, 10) != trafficTaskID {
+		return "", nil, errors.New("traffic task ID differs from staged task ID")
+	}
 	seen := make(map[string]struct{}, len(dirs))
 	planned := make([]stagedTrafficPath, 0, len(dirs))
 	for _, source := range dirs {
@@ -2372,7 +2385,7 @@ func (t *Traffic) stageTreesForArchive(dirs, hosts []string, archiveID, taskID i
 	// and only this journal lets recovery finish deleting the host rows. Without it,
 	// traffic exclusively owned by already-cold tasks would stay in the hot store forever.
 	uniqueHosts := uniqueArchiveHosts(hosts)
-	if len(planned) == 0 && len(uniqueHosts) == 0 {
+	if len(planned) == 0 && len(uniqueHosts) == 0 && strings.TrimSpace(trafficTaskID) == "" {
 		return "", nil, nil
 	}
 	parent := filepath.Join(t.dir, hostDeleteStageParent)
@@ -2385,7 +2398,7 @@ func (t *Traffic) stageTreesForArchive(dirs, hosts []string, archiveID, taskID i
 	if stageDir, err = os.MkdirTemp(parent, "hosts-"); err != nil {
 		return "", nil, fmt.Errorf("create traffic staging directory: %w", err)
 	}
-	journal := hostDeleteStageJournal{Version: 1, ArchiveID: archiveID, TaskID: taskID, Hosts: uniqueHosts}
+	journal := hostDeleteStageJournal{Version: 1, ArchiveID: archiveID, TaskID: taskID, TrafficTaskID: strings.TrimSpace(trafficTaskID), Hosts: uniqueHosts}
 	for i := range planned {
 		planned[i].staged = filepath.Join(stageDir, stagedTreeName(i, filepath.Base(planned[i].source)))
 		journal.Moves = append(journal.Moves, hostDeleteStageMove{Source: planned[i].source, Staged: planned[i].staged})
@@ -2518,7 +2531,22 @@ func (s *HostDeleteStage) Deleted() int64 {
 // StageDeleteHostsExact prepares a reversible exact-host deletion. Callers must
 // finish every successful stage with Commit or Rollback.
 func (t *Traffic) StageDeleteHostsExact(hosts []string) (*HostDeleteStage, error) {
-	return t.stageDeleteHostsExact(hosts, 0, 0)
+	return t.stageDeleteTaskAndHosts("", hosts, 0, 0)
+}
+
+// StageDeleteTaskAndHosts prepares a reversible deletion of exchanges tagged
+// to one task and the legacy exact-host traffic selected by task asset cleanup.
+func (t *Traffic) StageDeleteTaskAndHosts(taskID string, hosts []string) (*HostDeleteStage, error) {
+	return t.stageDeleteTaskAndHosts(strings.TrimSpace(taskID), hosts, 0, 0)
+}
+
+// StageDeleteTaskAndHostsForArchive ties task-attributed traffic deletion to a
+// persistent task archive so startup recovery follows the archive commit.
+func (t *Traffic) StageDeleteTaskAndHostsForArchive(taskID string, hosts []string, archiveID, archiveTaskID int64) (*HostDeleteStage, error) {
+	if archiveID <= 0 || archiveTaskID <= 0 {
+		return nil, errors.New("archive and task ids must be positive")
+	}
+	return t.stageDeleteTaskAndHosts(strings.TrimSpace(taskID), hosts, archiveID, archiveTaskID)
 }
 
 // StageDeleteHostsExactForArchive ties the reversible traffic deletion to a
@@ -2528,10 +2556,10 @@ func (t *Traffic) StageDeleteHostsExactForArchive(hosts []string, archiveID, tas
 	if archiveID <= 0 || taskID <= 0 {
 		return nil, errors.New("archive and task ids must be positive")
 	}
-	return t.stageDeleteHostsExact(hosts, archiveID, taskID)
+	return t.stageDeleteTaskAndHosts("", hosts, archiveID, taskID)
 }
 
-func (t *Traffic) stageDeleteHostsExact(hosts []string, archiveID, taskID int64) (*HostDeleteStage, error) {
+func (t *Traffic) stageDeleteTaskAndHosts(taskID string, hosts []string, archiveID, archiveTaskID int64) (*HostDeleteStage, error) {
 	t.wmu.Lock()
 	stage := &HostDeleteStage{traffic: t}
 	fail := func(cause error) (*HostDeleteStage, error) {
@@ -2571,6 +2599,13 @@ func (t *Traffic) stageDeleteHostsExact(hosts []string, archiveID, taskID int64)
 		return abort(err)
 	}
 	stage.tx = tx
+	if taskID != "" {
+		n, err := t.deleteWhere(tx, `task_id=?`, taskID)
+		if err != nil {
+			return fail(err)
+		}
+		stage.deleted += n
+	}
 	for _, h := range unique {
 		n, err := t.deleteWhere(tx, `host=?`, h)
 		if err != nil {
@@ -2579,7 +2614,7 @@ func (t *Traffic) stageDeleteHostsExact(hosts []string, archiveID, taskID int64)
 		stage.deleted += n
 	}
 
-	stage.stageDir, stage.moves, err = t.stageTreesForArchive(legacy, unique, archiveID, taskID)
+	stage.stageDir, stage.moves, err = t.stageTreesForArchive(legacy, unique, archiveID, archiveTaskID, taskID)
 	if err != nil {
 		return fail(err)
 	}
@@ -2641,9 +2676,9 @@ func (t *Traffic) RecoverHostDeleteStages(archiveCommitted func(int64, int64) (b
 			continue
 		}
 		committed := false
-		if journal.ArchiveID > 0 {
+		if journal.ArchiveID > 0 || journal.TrafficTaskID != "" {
 			if archiveCommitted == nil {
-				errs = append(errs, fmt.Errorf("no state resolver for traffic archive %d", journal.ArchiveID))
+				errs = append(errs, fmt.Errorf("no state resolver for traffic task %d", journal.TaskID))
 				continue
 			}
 			committed, err = archiveCommitted(journal.ArchiveID, journal.TaskID)
@@ -2664,7 +2699,7 @@ func (t *Traffic) RecoverHostDeleteStages(archiveCommitted func(int64, int64) (b
 			}
 			continue
 		}
-		if err := t.deleteArchivedHosts(journal.Hosts); err != nil {
+		if err := t.deleteArchivedTaskAndHosts(journal.TrafficTaskID, journal.Hosts); err != nil {
 			errs = append(errs, err)
 			continue
 		}
@@ -2697,11 +2732,20 @@ func (t *Traffic) hostsHaveNoExchanges(hosts []string) (bool, error) {
 }
 
 func (t *Traffic) deleteArchivedHosts(hosts []string) error {
+	return t.deleteArchivedTaskAndHosts("", hosts)
+}
+
+func (t *Traffic) deleteArchivedTaskAndHosts(taskID string, hosts []string) error {
 	tx, err := t.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback() //nolint:errcheck
+	if taskID != "" {
+		if _, err := t.deleteWhere(tx, `task_id=?`, taskID); err != nil {
+			return err
+		}
+	}
 	for _, host := range hosts {
 		if _, err := t.deleteWhere(tx, `host=?`, host); err != nil {
 			return err

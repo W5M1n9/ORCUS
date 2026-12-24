@@ -29,7 +29,7 @@ add it later in the UI.
 ## Option 1: one-click script, recommended
 
 ```bash
-git clone https://github.com/BaaRai/ORCUS.git
+git clone https://github.com/W5M1n9/ORCUS.git
 cd ORCUS
 ./install.sh
 ```
@@ -47,7 +47,7 @@ docker compose logs orcus | grep "Setup token"
 ## Option 2: Docker Compose manual
 
 ```bash
-git clone https://github.com/BaaRai/ORCUS.git
+git clone https://github.com/W5M1n9/ORCUS.git
 cd ORCUS
 cp .env.example .env            # set POSTGRES_PASSWORD, optionally an LLM key
 # set ORCUS_RUNNER_TOKEN too: Compose refuses to start while it is empty

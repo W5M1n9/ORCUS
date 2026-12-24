@@ -55,6 +55,11 @@ var coverageProfiles = map[string][]string{
 		"insecure_logging", "insecure_storage", "weak_crypto", "webview", "native_code",
 		"route_discovery", "authn_authz", "idor_bola", "injection", "ssrf", "business_logic", "misconfig",
 	},
+	"wechat_miniapp": {
+		"miniapp_route_auth", "miniapp_api_auth", "miniapp_storage", "miniapp_privacy", "miniapp_webview",
+		"miniapp_update", "miniapp_secret", "route_discovery", "authn_authz", "idor_bola", "injection", "ssrf",
+		"business_logic", "misconfig",
+	},
 }
 
 // CoverageProfileNames returns the sorted list of built-in coverage profile names.
@@ -622,6 +627,17 @@ func withoutAndroidOnlyRiskAreas(riskAreas []string) []string {
 	return out
 }
 
+func withoutMiniProgramOnlyRiskAreas(riskAreas []string) []string {
+	out := make([]string, 0, len(riskAreas))
+	for _, ra := range riskAreas {
+		if strings.HasPrefix(normRiskArea(ra), "miniapp_") {
+			continue
+		}
+		out = append(out, ra)
+	}
+	return out
+}
+
 // RefreshFrontierFromTaskAssets materializes frontier cells for a coverage-mode
 // task from its declared in-scope assets x effective risk classes (configured
 // classes union goal vulnclass). No-op in goal mode.
@@ -635,6 +651,9 @@ func (s *AssetStore) RefreshFrontierFromTaskAssets(taskID int64) (int, bool, err
 	}
 	if profile == "android_apk" {
 		riskAreas = withoutAndroidOnlyRiskAreas(riskAreas)
+	}
+	if profile == "wechat_miniapp" {
+		riskAreas = withoutMiniProgramOnlyRiskAreas(riskAreas)
 	}
 	if len(riskAreas) == 0 {
 		return 0, false, nil
@@ -676,6 +695,9 @@ func (s *AssetStore) SeedFrontierAssetsInDeclaredScope(taskID int64, assetIDs []
 	}
 	if profile == "android_apk" {
 		riskAreas = withoutAndroidOnlyRiskAreas(riskAreas)
+	}
+	if profile == "wechat_miniapp" {
+		riskAreas = withoutMiniProgramOnlyRiskAreas(riskAreas)
 	}
 	if len(riskAreas) == 0 {
 		return 0, false, nil

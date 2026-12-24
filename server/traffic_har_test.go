@@ -311,6 +311,48 @@ func TestTrafficHAREndpointsRequireAuth(t *testing.T) {
 	}
 }
 
+func TestTrafficHARImportCanAssignCapturedMobileTrafficToTask(t *testing.T) {
+	s, request := ingestServer(t)
+	task, err := s.m.CreateTask("mobile capture", "attach Reqable capture", nil, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.m.DeleteTask(task.ID, DeleteTaskOptions{})
+
+	doc := traffic.HAR{Log: &traffic.HARLog{
+		Version: "1.2",
+		Entries: []traffic.HAREntry{{
+			StartedDateTime: "2026-12-22T08:00:00Z",
+			Request:         traffic.HARRequest{Method: "GET", URL: "https://miniapp.example.test/api/profile"},
+			Response:        traffic.HARResponse{Status: 200},
+		}},
+	}}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/traffic/import/har?task_id=" + url.QueryEscape(task.ID)
+	response := request(http.MethodPost, path, string(raw))
+	var result traffic.HARImportResult
+	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &result) != nil || result.Imported != 1 || result.TaskID != task.ID {
+		t.Fatalf("task HAR import: status=%d result=%+v body=%s", response.Code, result, response.Body.String())
+	}
+	rows, total, err := s.m.Traffic().Page(traffic.PageQuery{TaskID: task.ID, RespMin: -1, RespMax: -1}, 0, 10)
+	if err != nil || total != 1 || len(rows) != 1 || rows[0].TaskID != task.ID {
+		t.Fatalf("task traffic page: rows=%+v total=%d err=%v", rows, total, err)
+	}
+	for _, invalid := range []string{"not-a-number", "9223372036854775807"} {
+		resp := request(http.MethodPost, "/api/traffic/import/har?task_id="+url.QueryEscape(invalid), string(raw))
+		want := http.StatusBadRequest
+		if invalid == "9223372036854775807" {
+			want = http.StatusNotFound
+		}
+		if resp.Code != want {
+			t.Errorf("task_id %q returned %d, want %d", invalid, resp.Code, want)
+		}
+	}
+}
+
 func TestTrafficHARExportNearCapReimportsThroughHTTPHandler(t *testing.T) {
 	s, request := ingestServer(t)
 	tr := s.m.Traffic()

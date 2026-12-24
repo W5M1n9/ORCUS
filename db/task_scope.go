@@ -363,7 +363,7 @@ func (s *AssetStore) addScopeInternal(taskID int64, kind, value, reason, source 
 		}
 		ts.Value = parsed.Value
 	case "app":
-		pkg, err := NormalizeAndroidPackage(value)
+		pkg, err := NormalizeAppBundleID(value)
 		if err != nil {
 			return ts, err
 		}
@@ -1045,9 +1045,8 @@ ORDER BY t.id LIMIT $`+limPos+` OFFSET $`+offPos, pageArgs...)
 }
 
 // NormalizeAndroidPackage validates and folds an Android application package id
-// used by task_scope kind='app' (for example com.example.lab). Package ids are
-// lower-case dot-separated identifiers; the app scope row is a coverage root for
-// APK surface candidates, never an egress grant.
+// (for example com.example.lab). Package ids are lower-case dot-separated
+// identifiers.
 func NormalizeAndroidPackage(raw string) (string, error) {
 	p := strings.ToLower(strings.TrimSpace(raw))
 	if p == "" || len(p) > 200 || strings.HasPrefix(p, ".") || strings.HasSuffix(p, ".") || strings.Contains(p, "..") {
@@ -1076,13 +1075,32 @@ func NormalizeAndroidPackage(raw string) (string, error) {
 	return p, nil
 }
 
+// NormalizeAppBundleID validates the identifiers accepted by the shared app
+// asset and app-scope model. Android package names remain unchanged, while a
+// WeChat Mini Program AppID is accepted as wx followed by sixteen hex digits.
+func NormalizeAppBundleID(raw string) (string, error) {
+	id := strings.ToLower(strings.TrimSpace(raw))
+	if id == "touristappid" {
+		return id, nil
+	}
+	if len(id) == 18 && strings.HasPrefix(id, "wx") {
+		for i := 2; i < len(id); i++ {
+			if !((id[i] >= '0' && id[i] <= '9') || (id[i] >= 'a' && id[i] <= 'f')) {
+				return "", fmt.Errorf("invalid app bundle id %q", raw)
+			}
+		}
+		return id, nil
+	}
+	return NormalizeAndroidPackage(raw)
+}
+
 // AppInDeclaredScope reports whether the task has a declared (non-auto) app
-// scope row for the Android package. Auto rows never declare an app root.
+// scope row for the app bundle id. Auto rows never declare an app root.
 func (s *AssetStore) AppInDeclaredScope(taskID int64, pkg string) (bool, error) {
 	if s == nil || s.db == nil || taskID <= 0 {
 		return false, nil
 	}
-	p, err := NormalizeAndroidPackage(pkg)
+	p, err := NormalizeAppBundleID(pkg)
 	if err != nil {
 		return false, err
 	}

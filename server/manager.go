@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -19,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	actool "github.com/Autumn-27/norma/tool"
 	"github.com/Autumn-27/orcus/agent"
 	"github.com/Autumn-27/orcus/config"
 	pgdb "github.com/Autumn-27/orcus/db"
@@ -30,7 +32,6 @@ import (
 	"github.com/Autumn-27/orcus/sandbox"
 	"github.com/Autumn-27/orcus/traffic"
 	"github.com/Autumn-27/orcus/traffic/rewrite"
-	actool "github.com/Autumn-27/norma/tool"
 )
 
 // Task is one engagement: a description + goal + its own exploration store,
@@ -305,12 +306,13 @@ type Manager struct {
 	// taskStateMu preserves commit order between PostgreSQL lifecycle writes and
 	// their in-memory mirrors. lifecycleMu makes snapshots race-free, but without
 	// this outer write lock an older request could commit first and publish last.
-	taskStateMu sync.Mutex
-	mu          sync.RWMutex
-	tasks       map[string]*Task
-	active      string
-	trafficOn   bool // traffic capture switch (off by default; settings.traffic_capture)
-	llmRecOn    bool // LLM recording switch (off by default; settings.llm_record)
+	taskStateMu       sync.Mutex
+	mu                sync.RWMutex
+	tasks             map[string]*Task
+	active            string
+	trafficOn         bool // traffic capture switch (on by default; settings.traffic_capture)
+	captureProxyReady atomic.Bool
+	llmRecOn          bool // LLM recording switch (off by default; settings.llm_record)
 	// Web search switch and source (off by default; settings.web_search_*). brave-free needs braveKey; tavily needs tavilyKey;
 	// keenable works keyless or with keenableKey.
 	// webSearchProxy is a separate egress proxy (http/https/socks5), unrelated to the MITM proxy that records traffic.
@@ -565,8 +567,15 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 			log.Printf("[traffic] disabled: %v", err)
 		} else {
 			err = tr.RecoverHostDeleteStages(func(archiveID int64, taskID int64) (bool, error) {
-				if archiveID <= 0 || taskID <= 0 {
-					return false, errors.New("archived traffic staging log is missing archive or task ID")
+				if taskID <= 0 {
+					return false, errors.New("traffic staging log is missing task ID")
+				}
+				if archiveID == 0 {
+					task, taskErr := pg.GetTask(taskID)
+					return task == nil, taskErr
+				}
+				if archiveID < 0 {
+					return false, errors.New("traffic staging log has an invalid archive ID")
 				}
 				archive, archErr := pg.GetTaskArchive(archiveID)
 				if archErr != nil {
@@ -628,14 +637,22 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 			go func() {
 				log.Printf("[traffic] recording proxy on %s (set HTTP_PROXY=%s + trust _ca CA)", proxyAddr, tr.ProxyAddr())
 				if err := tr.Start(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+					m.captureProxyReady.Store(false)
 					log.Printf("[traffic] proxy stopped: %v", err)
+				} else {
+					m.captureProxyReady.Store(false)
 				}
 			}()
 		}
 	}
 	// Asset auto-completion engine (§5): HTTP probes routed through the recording
 	// proxy (via m.ProxyAddr, which honors the traffic-capture toggle).
-	m.trafficOn = pg.GetBool(settingTrafficCapture, false)
+	m.trafficOn = pg.GetBool(settingTrafficCapture, m.traffic != nil)
+	if m.trafficOn {
+		if err := m.EnsureTrafficCapture(); err != nil {
+			log.Printf("[traffic] capture is enabled but the recording proxy is not ready: %v", err)
+		}
+	}
 	// LLM recording switch (off by default). The recorder reads this flag on every call.
 	m.llmRecOn = pg.GetBool(settingLLMRecord, false)
 	// Load persisted web-search config (default: off, ddgs).
@@ -675,12 +692,17 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	return m, nil
 }
 
-// TrafficEnabled reports whether traffic capture is on (default off). When off,
+// TrafficEnabled reports whether traffic capture is on. It defaults on when the
+// recording proxy initialized successfully, and off when no proxy is available. When off,
 // no proxy/traffic tools/prompt are injected into agents (nothing is recorded).
 func (m *Manager) TrafficEnabled() bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.trafficOn
+}
+
+func (m *Manager) CaptureProxyReady() bool {
+	return m != nil && m.TrafficEnabled() && m.captureProxyReady.Load()
 }
 
 // SetTrafficEnabled persists and applies the traffic-capture toggle. Callers must
@@ -696,12 +718,49 @@ func (m *Manager) SetTrafficEnabled(on bool) error {
 	m.mu.Lock()
 	m.trafficOn = on
 	m.mu.Unlock()
+	if !on {
+		m.captureProxyReady.Store(false)
+	}
 	// Inject (on) or strip (off) the recording proxy + CA on the browser MCP so
 	// Playwright routes through the MITM. Must run after the flag flip above, since
 	// ProxyAddr/ProxyCACert honor it. putSettings rebuilds agents next (applyLLM),
 	// which re-spawns the MCP with the new args/env.
 	m.syncBrowserMCPProxy()
 	return nil
+}
+
+// EnsureTrafficCapture enables the recording proxy and verifies that the proxy
+// listener accepts connections before a task can start. It leaves capture on
+// when readiness fails so the operator can diagnose the listener and retry.
+func (m *Manager) EnsureTrafficCapture() error {
+	if m == nil || m.traffic == nil {
+		return errors.New("HTTP traffic capture is unavailable: the recording proxy did not initialize")
+	}
+	if !m.TrafficEnabled() {
+		if err := m.SetTrafficEnabled(true); err != nil {
+			return fmt.Errorf("enable HTTP traffic capture: %w", err)
+		}
+	}
+	if m.captureProxyReady.Load() {
+		return nil
+	}
+	proxyURL, err := url.Parse(m.traffic.ProxyAddr())
+	if err != nil || proxyURL.Host == "" {
+		return errors.New("HTTP traffic capture is unavailable: the recording proxy address is invalid")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	var lastErr error
+	for time.Now().Before(deadline) {
+		conn, dialErr := net.DialTimeout("tcp", proxyURL.Host, 100*time.Millisecond)
+		if dialErr == nil {
+			_ = conn.Close()
+			m.captureProxyReady.Store(true)
+			return nil
+		}
+		lastErr = dialErr
+		time.Sleep(50 * time.Millisecond)
+	}
+	return fmt.Errorf("HTTP traffic capture is enabled, but the recording proxy is not accepting connections: %w", lastErr)
 }
 
 // LLMRecordEnabled reports whether LLM request/response recording is on
@@ -1948,11 +2007,11 @@ func (m *Manager) extractLessons(taskID int64) {
 	}
 }
 
-// DeleteTask removes a task and optionally its related global data. Traffic has
-// no task-id column, so related exchanges are resolved by exact hosts from the
-// task's asset rows. Files are staged before the database operation; traffic is
-// staged while PostgreSQL excludes asset/anchor writers. Both are restored on a
-// database failure and purged only after its commit.
+// DeleteTask removes a task and optionally its related global data. Task-tagged
+// traffic is deleted by task ID, while legacy panel captures are resolved by
+// exact hosts from the task's asset rows. Files are staged before the database
+// operation; traffic is staged while PostgreSQL excludes asset/anchor writers.
+// Both are restored on a database failure and purged only after its commit.
 func (m *Manager) DeleteTask(id string, opts DeleteTaskOptions) (DeleteTaskResult, error) {
 	result := DeleteTaskResult{Deleted: id}
 	n, err := strconv.ParseInt(id, 10, 64)
@@ -1981,10 +2040,7 @@ func (m *Manager) DeleteTask(id string, opts DeleteTaskOptions) (DeleteTaskResul
 	var prepare func(pgdb.TaskDeletePreparation) error
 	if opts.DeleteTraffic && m.traffic != nil {
 		prepare = func(p pgdb.TaskDeletePreparation) error {
-			if len(p.TrafficHosts) == 0 {
-				return nil
-			}
-			trafficStage, err = m.traffic.StageDeleteHostsExact(p.TrafficHosts)
+			trafficStage, err = m.traffic.StageDeleteTaskAndHosts(strconv.FormatInt(n, 10), p.TrafficHosts)
 			if err != nil {
 				return err
 			}

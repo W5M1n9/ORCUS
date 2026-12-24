@@ -4,13 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"testing"
 
+	actool "github.com/Autumn-27/norma/tool"
 	"github.com/Autumn-27/orcus/agent"
 	"github.com/Autumn-27/orcus/db"
-	actool "github.com/Autumn-27/norma/tool"
 )
 
 func workflowCall(t *testing.T, ctx context.Context, tool actool.CoreTool, input any, wantError bool) string {
@@ -45,8 +46,11 @@ func TestFindingWorkflowAutoHintToPlannerAndSetting(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { pg.SetBool(settingAgentTrafficBinding, false) })
-	if s.settingsPayload()[settingAgentTrafficBinding] != false {
-		t.Fatal("missing setting must default off")
+	if s.settingsPayload()[settingAgentTrafficBinding] != true {
+		t.Fatal("missing setting must default on")
+	}
+	if r := request("PUT", "/api/settings", `{"agent_traffic_binding":false}`); r.Code != 200 {
+		t.Fatal(r.Code, r.Body)
 	}
 	seedServerEvidenceFlow(t, s, "handoff-proof", []byte("verified local proof"))
 	seedServerEvidenceFlow(t, s, "handoff-baseline", []byte("local baseline"))
@@ -195,6 +199,19 @@ func TestFindingWorkflowAutoHintToPlannerAndSetting(t *testing.T) {
 		if tool.Name() == "bind_finding_traffic" {
 			t.Fatal("disabled binding tool exposed")
 		}
+	}
+}
+
+func TestTrafficCaptureCannotBeDisabledWhileTaskNeedsEvidence(t *testing.T) {
+	s, _, request := trafficEvidenceServer(t)
+	if err := s.m.PG().SetBool(settingTrafficCapture, true); err != nil {
+		t.Fatal(err)
+	}
+	if w := request("PUT", "/api/settings", `{"traffic_capture":false}`); w.Code != http.StatusConflict {
+		t.Fatalf("disable capture = %d %s, want conflict while task is nonterminal", w.Code, w.Body)
+	}
+	if !s.m.TrafficEnabled() {
+		t.Fatal("rejected disable changed the capture state")
 	}
 }
 

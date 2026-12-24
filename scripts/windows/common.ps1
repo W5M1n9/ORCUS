@@ -205,7 +205,7 @@ function Wait-OrcusDocker {
 
     $info = & docker info --format '{{.OSType}}' 2>$null
     if ($LASTEXITCODE -ne 0) {
-        $candidates = Get-OrcusDockerDesktopPath
+        $candidates = @(Get-OrcusDockerDesktopPath)
         if ($candidates.Count -gt 0) {
             Start-Process -FilePath $candidates[0] | Out-Null
         }

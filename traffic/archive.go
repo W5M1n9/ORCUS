@@ -49,6 +49,7 @@ type ArchiveExchange struct {
 	RespHead       string  `json:"resp_head"`
 	RespBody       []byte  `json:"resp_body,omitempty"`
 	RespBlob       string  `json:"resp_blob,omitempty"`
+	TaskID         string  `json:"task_id,omitempty"`
 	Rewritten      bool    `json:"rewritten,omitempty"`
 	RewriteRuleIDs []int64 `json:"rewrite_rule_ids,omitempty"`
 }
@@ -57,7 +58,14 @@ type ArchiveExchange struct {
 // lock while reading SQLite and blobs, so each body and its index row come from
 // one consistent point in time.
 func (t *Traffic) ExportHosts(hosts []string, dir string) (int64, error) {
-	if t == nil || len(hosts) == 0 {
+	return t.ExportTaskTraffic("", hosts, dir)
+}
+
+// ExportTaskTraffic writes an exact-host snapshot plus exchanges explicitly
+// attributed to taskID. Matching exchanges are deduplicated by their IDs.
+func (t *Traffic) ExportTaskTraffic(taskID string, hosts []string, dir string) (int64, error) {
+	taskID = strings.TrimSpace(taskID)
+	if t == nil || (len(hosts) == 0 && taskID == "") {
 		return 0, nil
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "blobs"), 0o700); err != nil {
@@ -67,21 +75,33 @@ func (t *Traffic) ExportHosts(hosts []string, dir string) (int64, error) {
 	defer t.wmu.Unlock()
 	unique := uniqueArchiveHosts(hosts)
 	placeholders := make([]string, len(unique))
-	args := make([]any, len(unique))
+	args := make([]any, 0, len(unique)+1)
 	for i, host := range unique {
 		placeholders[i] = "?"
-		args[i] = host
+		args = append(args, host)
+	}
+	where := ""
+	if len(placeholders) > 0 {
+		where = "e.host IN (" + strings.Join(placeholders, ",") + ")"
+	}
+	if taskID != "" {
+		if where != "" {
+			where += " OR "
+		}
+		where += "e.task_id=?"
+		args = append(args, taskID)
 	}
 	// Keep a single cursor even with a one-connection pool. Aggregate the
 	// trace separately so multiple applied rules never duplicate large bodies.
 	// No applied rows give SQL NULL, while applied hooks alone give JSON [].
 	rows, err := t.db.Query(`SELECT e.id,e.ts,e.host,e.method,e.url_template,e.url,e.status,e.content_type,e.req_len,e.resp_len,e.path,
+  COALESCE(e.task_id,''),
   b.id IS NOT NULL, COALESCE(b.req_head,''), b.req_body, COALESCE(b.req_blob,''),
   COALESCE(b.resp_head,''), b.resp_body, COALESCE(b.resp_blob,''),
   (SELECT json_group_array(DISTINCT r.rule_id ORDER BY r.rule_id) FILTER (WHERE r.rule_id IS NOT NULL)
    FROM exchange_rewrites r WHERE r.exchange_id=e.id AND r.outcome='applied' HAVING count(*)>0)
 FROM exchanges e LEFT JOIN exchange_bodies b ON b.id=e.id
-WHERE e.host IN (`+strings.Join(placeholders, ",")+`)`, args...)
+WHERE `+where, args...)
 	if err != nil {
 		return 0, err
 	}
@@ -94,7 +114,7 @@ WHERE e.host IN (`+strings.Join(placeholders, ",")+`)`, args...)
 		var hasBody bool
 		var ruleIDs sql.RawBytes
 		if err := rows.Scan(&item.ID, &item.TS, &item.Host, &item.Method, &item.URLTemplate,
-			&item.URL, &item.Status, &item.ContentType, &item.ReqLen, &item.RespLen, &legacyPath,
+			&item.URL, &item.Status, &item.ContentType, &item.ReqLen, &item.RespLen, &legacyPath, &item.TaskID,
 			&hasBody, &item.ReqHead, &item.ReqBody, &item.ReqBlob,
 			&item.RespHead, &item.RespBody, &item.RespBlob, &ruleIDs); err != nil {
 			return 0, err
@@ -254,9 +274,9 @@ func (t *Traffic) ImportArchive(dir string) (int64, error) {
 	defer tx.Rollback() //nolint:errcheck
 	var imported int64
 	for _, item := range snapshot.Exchanges {
-		res, err := tx.Exec(`INSERT OR IGNORE INTO exchanges(id,ts,host,method,url_template,url,status,content_type,req_len,resp_len,path)
-VALUES(?,?,?,?,?,?,?,?,?,?,'')`, item.ID, item.TS, item.Host, item.Method, item.URLTemplate,
-			item.URL, item.Status, item.ContentType, item.ReqLen, item.RespLen)
+		res, err := tx.Exec(`INSERT OR IGNORE INTO exchanges(id,ts,host,method,url_template,url,status,content_type,req_len,resp_len,path,task_id)
+VALUES(?,?,?,?,?,?,?,?,?,?,'',?)`, item.ID, item.TS, item.Host, item.Method, item.URLTemplate,
+			item.URL, item.Status, item.ContentType, item.ReqLen, item.RespLen, item.TaskID)
 		if err != nil {
 			return imported, err
 		}

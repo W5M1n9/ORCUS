@@ -32,6 +32,7 @@ export type RuntimeSettings = {
 
 export type SystemSettingsPageState = {
   switches: SettingsSwitches;
+  trafficCaptureReady: boolean;
   webSearch: WebSearchSettings;
   apiKeys: Record<ApiKeyProvider, ApiKeyField>;
   globalProxy: string;
@@ -55,12 +56,13 @@ export type SystemSettingsPageAction =
 
 export const initialSystemSettingsPageState: SystemSettingsPageState = {
   switches: {
-    trafficCapture: false,
-    agentTrafficBinding: false,
+    trafficCapture: true,
+    agentTrafficBinding: true,
     injectPlanner: true,
     injectWorker: true,
     noaCompaction: false,
   },
+  trafficCaptureReady: true,
   webSearch: { enabled: false, backend: "ddgs", proxy: "" },
   apiKeys: {
     brave: { set: false, input: "" },
@@ -91,6 +93,7 @@ function applySettings(state: SystemSettingsPageState, s: Settings): SystemSetti
       noaCompaction: !!s.noa_compaction,
     }),
   );
+  next = setSlice(next, "trafficCaptureReady", s.traffic_capture_ready ?? s.traffic_capture);
   next = setSlice(
     next,
     "webSearch",

@@ -31,7 +31,7 @@ function isFullBleed(pathname: string) {
   return normalized.startsWith("/function/tasks/");
 }
 
-const RELEASES_URL = "https://github.com/BaaRai/ORCUS/releases";
+const RELEASES_URL = "https://github.com/W5M1n9/ORCUS/releases";
 const UPDATE_DISMISSED_KEY = "orcus-update-dismissed";
 
 export function MainContent({ children }: { children: ReactNode }) {

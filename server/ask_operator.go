@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
+	actool "github.com/Autumn-27/norma/tool"
 	"github.com/Autumn-27/orcus/agent"
 	"github.com/Autumn-27/orcus/db"
 	"github.com/Autumn-27/orcus/intercept"
-	actool "github.com/Autumn-27/norma/tool"
 )
 
 const askOperatorMaxImage = 10 << 20
@@ -32,7 +32,7 @@ var askOperatorImageExt = map[string]bool{".png": true, ".jpg": true, ".jpeg": t
 // resumes the run with the answer as the next input (#41).
 func (s *Server) toolAskOperator() actool.CoreTool {
 	return wrTool("ask_operator",
-		"Ask the human operator for input you cannot obtain yourself (a captcha solution, an email/SMS OTP code, a 2FA answer, a decision, or an action only they can perform). The question appears in this intent's chat for the operator, optionally with a screenshot, and this intent then pauses; the operator's reply resumes this run with the answer as your next input. Ask precisely, and only when you are genuinely blocked. When the block is environmental (a sandboxed or filtered network path, a missing binary or key, a proxy or TLS failure this runtime cannot fix), do not retry or work around it: include in the question the exact single command the operator should run in their own terminal, as one copy-pastable line, plus what to paste back, then wait.",
+		"Ask the human operator for input you cannot obtain yourself (a captcha solution, an email/SMS OTP code, a 2FA answer, a decision, or an action only they can perform). The question appears in this intent's chat for the operator, optionally with a screenshot, and this intent then pauses; the operator's reply resumes this run with the answer as your next input. Ask precisely, and only when you are genuinely blocked. Before pausing over an environmental problem, check for an equivalent tool already available in this runtime. A missing optional language package alone is not a reason to hand off when standard-library code or an installed command (for example urllib or curl) can perform the same step. Continue independent work while blocked. For a genuine environmental block this runtime cannot resolve (a sandboxed or filtered network path, a required binary or key unavailable in the runtime, or a proxy or TLS failure), do not retry or work around it: include in the question the exact single command the operator should run in their own terminal, as one copy-pastable line, plus what to paste back, then wait.",
 		map[string]any{
 			"type": "object",
 			"properties": map[string]any{

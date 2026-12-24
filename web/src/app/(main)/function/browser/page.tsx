@@ -68,6 +68,10 @@ function tabLabel(tab: { title: string; url: string }): string {
 }
 
 export default function SharedBrowserPage() {
+  const [taskId, setTaskId] = React.useState<string>();
+  React.useEffect(() => {
+    setTaskId(new URLSearchParams(window.location.search).get("task_id") ?? undefined);
+  }, []);
   const [state, dispatch] = React.useReducer(sharedBrowserPageReducer, EMPTY, initSharedBrowserPageState);
   const { status, frame, connected } = state;
   const { value: address, editing: editingAddress } = state.address;
@@ -262,7 +266,7 @@ export default function SharedBrowserPage() {
           )}
         </span>
         {status.error && <span className="text-red-600 dark:text-red-400">{status.error}</span>}
-        <Button size="sm" disabled={busy} onClick={() => void run(() => api.browserStart())}>
+        <Button size="sm" disabled={busy} onClick={() => void run(() => api.browserStart(taskId))}>
           {busy ? <Loader2Icon className="size-3.5 animate-spin" /> : <PlayIcon className="size-3.5" />}
           {t("Start browser")}
         </Button>
@@ -304,6 +308,15 @@ export default function SharedBrowserPage() {
           {t(
             "The shared browser is turned off on this server (-shared-browser=false). Each agent run uses a private headless browser instead.",
           )}
+        </div>
+      )}
+
+      {status.enabled && status.running && taskId && status.profile_scope !== `task-${taskId}` && (
+        <div className="flex items-center gap-3 rounded-lg border p-3 text-sm">
+          <span className="text-muted-foreground">{t("The shared browser is on a different task profile.")}</span>
+          <Button size="sm" disabled={busy} onClick={() => void run(() => api.browserStart(taskId))}>
+            {t("Open this task's browser profile")}
+          </Button>
         </div>
       )}
 

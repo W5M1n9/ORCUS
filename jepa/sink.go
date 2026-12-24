@@ -362,7 +362,20 @@ func trimIncompleteArchiveTail(root *os.Root, name string, f *os.File, opened os
 		}
 		end = start
 	}
-	if err := f.Truncate(safe); err != nil {
+	// Windows append handles expose FILE_APPEND_DATA, which cannot resize a
+	// file even when the handle was opened read/write. Open a non-append write
+	// handle, verify it still names the checked file, and use that handle for
+	// the repair. Future writes through f remain append-only.
+	truncate, err := root.OpenFile(name, os.O_WRONLY, 0)
+	if err != nil {
+		return 0, err
+	}
+	defer truncate.Close()
+	truncateInfo, err := truncate.Stat()
+	if err != nil || !os.SameFile(opened, truncateInfo) {
+		return 0, fmt.Errorf("jepa: %s changed before its tail was repaired", name)
+	}
+	if err := truncate.Truncate(safe); err != nil {
 		return 0, err
 	}
 	return safe, nil

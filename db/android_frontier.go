@@ -8,9 +8,12 @@ import (
 	"unicode/utf8"
 )
 
-// ErrAndroidAppNotInDeclaredScope refuses Android frontier seeding for a
-// package the task has not declared as an app scope root.
-var ErrAndroidAppNotInDeclaredScope = errors.New("Android app package is not in the task's declared scope")
+// ErrAppNotInDeclaredScope refuses app frontier seeding when the task has not
+// declared the app bundle id as an app scope root.
+var ErrAppNotInDeclaredScope = errors.New("app bundle id is not in the task's declared scope")
+
+// ErrAndroidAppNotInDeclaredScope is kept for existing Android callers.
+var ErrAndroidAppNotInDeclaredScope = ErrAppNotInDeclaredScope
 
 // ClampCoverageField deterministically bounds one normalized coverage field to
 // max runes. Overlong values keep a readable prefix and a "~<8 hex>" suffix of
@@ -61,6 +64,16 @@ type AndroidFrontierCell struct {
 	AssetID        int64
 }
 
+// AppFrontierCell is shared by platform analyzers that register candidates
+// against the app scope model.
+type AppFrontierCell = AndroidFrontierCell
+
+// IngestAppSurfaceCells inserts platform-specific app frontier candidates.
+// It preserves the original Android-specific entry point for existing callers.
+func (s *AssetStore) IngestAppSurfaceCells(taskID int64, appID string, cells []AppFrontierCell, evidence string, candidatesOmitted bool) (added, ledgerAdded int, capped bool, err error) {
+	return s.IngestAndroidSurfaceCells(taskID, appID, cells, evidence, candidatesOmitted)
+}
+
 // IngestAndroidSurfaceCells inserts APK-derived frontier candidate cells and
 // their ledger observations only when the Android package is a declared
 // (non-auto) app scope root of the task. Each new frontier cell gets one
@@ -83,7 +96,7 @@ func (s *AssetStore) IngestAndroidSurfaceCells(taskID int64, pkg string, cells [
 	if utf8.RuneCountInString(evidence) > MaxCoverageEvidence {
 		return 0, 0, false, fmt.Errorf("%w: evidence too long (max %d)", ErrFrontierInvalidInput, MaxCoverageEvidence)
 	}
-	normPkg, err := NormalizeAndroidPackage(pkg)
+	normPkg, err := NormalizeAppBundleID(pkg)
 	if err != nil {
 		return 0, 0, false, err
 	}

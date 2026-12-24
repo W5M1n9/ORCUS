@@ -41,6 +41,22 @@ test("SSE parses chunked CRLF, named events, multiline data and cursors", () => 
   assert.deepEqual(retries, [250]);
 });
 
+test("SSE enforces the event-size cap across multiple data lines", () => {
+  const events = [];
+  const cursors = [];
+  const retries = [];
+  const parser = new SSEParser(
+    "",
+    (event) => events.push(event),
+    (id) => cursors.push(id),
+    (delay) => retries.push(delay),
+  );
+  const halfLimit = 4 * 1024 * 1024;
+  parser.feed(`data: ${"a".repeat(halfLimit)}\n`);
+  assert.throws(() => parser.feed(`data: ${"b".repeat(halfLimit)}\n`), /SSE event too large/);
+  assert.equal(events.length, 0);
+});
+
 test("SSE sends headers, reconnects with the cursor and fresh token, then aborts", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const requests = [];

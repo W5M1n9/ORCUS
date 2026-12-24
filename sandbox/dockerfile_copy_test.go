@@ -24,7 +24,7 @@ func TestSandboxDockerfilesCopyEveryModulePackageTheyBuild(t *testing.T) {
 	}{
 		{"Dockerfile.runner", []string{"cmd/orcus-runner"}},
 		{"Dockerfile.egress-proxy", []string{"cmd/orcus-egress-proxy"}},
-		{"Dockerfile.worker", []string{"cmd/orcus-exec-wrap", "cmd/orcus-nmap", "cmd/orcus-adb-relay", "cmd/orcus-adb-broker", "cmd/orcus-adb", "cmd/orcus-android-surface"}},
+		{"Dockerfile.worker", []string{"cmd/orcus-exec-wrap", "cmd/orcus-nmap", "cmd/orcus-adb-relay", "cmd/orcus-adb-broker", "cmd/orcus-adb", "cmd/orcus-android-surface", "cmd/orcus-miniprogram-surface", "miniprogram/"}},
 		{"Dockerfile.mcp-rea", []string{"cmd/orcus-mcp-bridge", "cmd/orcus-exec-wrap", "cmd/orcus-adb-broker", "cmd/orcus-adb"}},
 	}
 	for _, tc := range cases {

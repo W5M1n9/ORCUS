@@ -13,10 +13,10 @@
 Self-hosted multi-agent offensive security. A planner explores, workers run real tools,
 and every finding stays bound to the assets and HTTP traffic that prove it.
 
-[![Release](https://badgen.net/github/release/BaaRai/ORCUS?label=release&color=6b34db)](https://github.com/BaaRai/ORCUS/releases)
+[![Release](https://badgen.net/github/release/BaaRai/ORCUS?label=release&color=6b34db)](https://github.com/W5M1n9/ORCUS/releases)
 [![License](https://img.shields.io/github/license/BaaRai/ORCUS?color=6b34db)](LICENSE)
 [![X](web/public/x-badge.svg)](https://x.com/racem_m3lm)
-[![CI](https://github.com/BaaRai/ORCUS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BaaRai/ORCUS/actions/workflows/ci.yml)
+[![CI](https://github.com/W5M1n9/ORCUS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/W5M1n9/ORCUS/actions/workflows/ci.yml)
 [![Go](https://img.shields.io/github/go-mod/go-version/BaaRai/ORCUS?color=6b34db)](go.mod)
 [![Discord](https://img.shields.io/badge/Discord-join%20the%20server-5865F2?logo=discord&logoColor=white)](https://discord.gg/VKyvMTcgXh)
 
@@ -53,7 +53,7 @@ justify it, and every autonomous action passes through scope rules, approval gat
 ## Quick start
 
 ```bash
-git clone https://github.com/BaaRai/ORCUS.git
+git clone https://github.com/W5M1n9/ORCUS.git
 cd ORCUS
 cp .env.example .env            # set POSTGRES_PASSWORD, ORCUS_RUNNER_TOKEN (and optionally an LLM key)
 docker compose build orcus orcus-runner
@@ -238,10 +238,16 @@ worker remains confined to the intent it claimed.
 
 ### Evidence, not chat logs
 
-- **Recording MITM proxy** (`:8788`) with a generated CA: every Bash/HTTP tool call is traced, and
+- **Recording MITM proxy** (`:8788`, enabled by default) with a generated CA: every Bash/HTTP tool
+  call is traced, and
   request/response evidence can be bound to a finding. In sandbox mode a worker's proxied HTTP(S)
   traffic is recorded too: the task's egress proxy checks each request against the task scope, then
   hands it to the recording proxy ([docs/SANDBOX.md](docs/SANDBOX.md#traffic-capture-of-worker-commands)).
+- **Reqable and other proxy captures**: import a HAR 1.2 export from the Traffic page to place
+  captured mobile requests and responses in the shared traffic store for search, replay and finding
+  evidence binding. Select a task to attribute imported exchanges to that task, then filter or export
+  its traffic. Task-attributed exchanges are deleted with the task and included in task archives.
+  Export selected traffic as HAR for external analysis.
 - **Browser extension** (`extension/`) for authenticated targets: log in once (captcha, email OTP,
   2FA included), capture the session, and the requests/responses land in the same traffic store.
 
@@ -290,6 +296,17 @@ worker remains confined to the intent it claimed.
   `verified` only when a bound proof/response and verbatim evidence quotes support it. Gzip/deflate
   bodies are decoded before the quote check. The findings table supports bulk status updates, and
   the report and export show each finding's proof strength next to its status.
+- **Automatic reproduction evidence**: by default, the report agent reviews captured HTTP requests
+  and responses when a vulnerability is reported and binds matching exchanges to the finding. The
+  finding evidence panel can replay an authenticated request, show the target response, and save the
+  exact replay exchange as proof. Disable automatic traffic binding in System settings to reduce
+  token use or link traffic manually.
+- **Live authenticated retests**: task startup checks that the recording proxy is listening and
+  keeps capture enabled while tasks are active. From a finding, select captured login or refresh
+  exchanges in order to renew cookies and common JSON/form token fields before the current
+  vulnerability request. MFA and verification challenges stop the replay and point to Function →
+  Browser for operator sign-in. The live response is saved as proof only after the operator confirms
+  that it still reproduces.
 - **Traffic replay**: open a captured exchange and replay the recorded request (method, URL,
   headers and stored body) from the traffic detail; replay stays disabled while only the body
   preview is loaded.
@@ -362,6 +379,12 @@ worker remains confined to the intent it claimed.
   - Import: rows are merged by company asset scope and become part of the asset graph.
 
   </details>
+- **Android and WeChat Mini Program coverage**: Android APK analysis supports static coverage plus
+  task-scoped ADB/Frida runtime observation workflows. WeChat Mini Program coverage is static-only
+  in ORCUS. The worker can inspect unencrypted `.wxapkg` packages for routes, `wx.*` APIs, embedded
+  endpoints and redacted credential fingerprints. The Mini Program analyzer writes a surface
+  document that `ingest_miniprogram_surface` links to an app asset and the `wechat_miniapp` coverage
+  profile. Package decryption and a live WeChat runtime are not performed.
 - **Task categories, templates, relations and archives** for repeatable engagements.
 
 ### Platform
@@ -391,7 +414,7 @@ worker remains confined to the intent it claimed.
 ### Option 1: one-click install script (recommended)
 
 ```bash
-git clone https://github.com/BaaRai/ORCUS.git
+git clone https://github.com/W5M1n9/ORCUS.git
 cd ORCUS
 ./install.sh
 ```
@@ -412,7 +435,7 @@ first-run claim), or keep loopback and use a reverse proxy or SSH tunnel.
 Build from a checkout with Docker Compose:
 
 ```bash
-git clone https://github.com/BaaRai/ORCUS.git
+git clone https://github.com/W5M1n9/ORCUS.git
 cd ORCUS
 cp .env.example .env            # set POSTGRES_PASSWORD, optionally ANTHROPIC_API_KEY
 docker compose build orcus orcus-runner
@@ -601,7 +624,7 @@ trust boundary, tool list, resource use and troubleshooting.
 
 ### Option 3: prebuilt binaries (Releases)
 
-Download the zip for your platform from [Releases](https://github.com/BaaRai/ORCUS/releases). It
+Download the zip for your platform from [Releases](https://github.com/W5M1n9/ORCUS/releases). It
 contains `orcus`, `start.sh` (`start.bat` on Windows), `skills/` and `config.example.json`:
 
 ```bash

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Autumn-27/orcus/traffic"
@@ -61,6 +62,24 @@ func (s *Server) importTrafficHAR(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusServiceUnavailable, "traffic store is not available")
 		return
 	}
+	taskID := strings.TrimSpace(r.URL.Query().Get("task_id"))
+	if taskID != "" {
+		numericTaskID, err := strconv.ParseInt(taskID, 10, 64)
+		if err != nil || numericTaskID <= 0 {
+			writeErr(w, http.StatusBadRequest, "task_id must be a positive task ID")
+			return
+		}
+		task, err := s.m.pg.GetTask(numericTaskID)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "failed to load task")
+			return
+		}
+		if task == nil {
+			writeErr(w, http.StatusNotFound, "task not found")
+			return
+		}
+		taskID = strconv.FormatInt(numericTaskID, 10)
+	}
 	body := r.Body
 	if _, already := body.(*limitedBody); !already {
 		body = http.MaxBytesReader(w, body, decodeMaxBytes)
@@ -75,7 +94,7 @@ func (s *Server) importTrafficHAR(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "failed to read HAR body: "+err.Error())
 		return
 	}
-	res, err := tr.ImportHAR(raw, traffic.HARImportOptions{})
+	res, err := tr.ImportHAR(raw, traffic.HARImportOptions{TaskID: taskID})
 	if err != nil {
 		if errors.Is(err, traffic.ErrInvalidHAR) {
 			writeErr(w, http.StatusBadRequest, err.Error())
@@ -83,6 +102,26 @@ func (s *Server) importTrafficHAR(w http.ResponseWriter, r *http.Request) {
 		}
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if taskID != "" {
+		numericTaskID, _ := strconv.ParseInt(taskID, 10, 64)
+		task, taskErr := s.m.pg.GetTask(numericTaskID)
+		if taskErr != nil {
+			writeErr(w, http.StatusInternalServerError, "failed to confirm task after import")
+			return
+		}
+		if task == nil {
+			stage, cleanupErr := tr.StageDeleteTaskAndHosts(taskID, nil)
+			if cleanupErr == nil {
+				cleanupErr = stage.Commit()
+			}
+			if cleanupErr != nil {
+				writeErr(w, http.StatusInternalServerError, "task was deleted during import and captured traffic cleanup failed")
+				return
+			}
+			writeErr(w, http.StatusConflict, "task was deleted during HAR import; imported traffic was removed")
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, res)
 }

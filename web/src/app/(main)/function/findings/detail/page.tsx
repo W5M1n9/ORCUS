@@ -363,6 +363,7 @@ function FindingDetailInner({ id, contextTaskId, backHref }: { id: string; conte
         <FindingEvidenceView finding={finding} />
         <FindingTrafficPanel
           findingId={id}
+          taskId={finding.task_id ?? undefined}
           contextTask={contextTaskId || undefined}
           readOnly={finding.inherited}
           onChanged={load}

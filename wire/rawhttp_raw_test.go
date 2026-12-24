@@ -255,7 +255,14 @@ func TestDoRawHTTPHeadLimitErrorIsLocal(t *testing.T) {
 			return
 		}
 		defer conn.Close()
-		_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nX-Pad: "+strings.Repeat("a", maxRawHeadBytes)+"\r\n")
+		// Consume the request before closing after the response. Windows resets
+		// a TCP connection closed with unread inbound bytes, which can hide the
+		// local response-head limit error behind a transport reset.
+		if _, err := io.Copy(io.Discard, conn); err != nil {
+			return
+		}
+		response := "HTTP/1.1 200 OK\r\nX-Pad: " + strings.Repeat("a", maxRawHeadBytes) + "\r\n"
+		_, _ = io.WriteString(conn, response)
 	}()
 	req := RawHTTPRequest{URL: "http://" + ln.Addr().String() + "/", TimeoutMS: 3000}
 	res, err := DoRawHTTP(context.Background(), req, (&net.Dialer{}).DialContext)

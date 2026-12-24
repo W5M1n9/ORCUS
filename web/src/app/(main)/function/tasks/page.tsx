@@ -126,6 +126,7 @@ import { api } from "@/lib/api";
 import { COVERAGE_PROFILES } from "@/lib/coverage-frontier";
 import { formatBytes, formatTokens } from "@/lib/format";
 import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.client";
+import { mobileAnalysisCapability } from "@/lib/mobile-analysis";
 import { setVisibleInterval } from "@/lib/polling";
 import { type SortDirection, useStoredSortPreference } from "@/lib/sort-preference";
 import type {
@@ -159,6 +160,7 @@ import { bulkControlling, initTasksPageState, moveTaskCategory, tasksPageReducer
 // worker), so the list has to be pulled; 10s is plenty for status / progress / token changes.
 const POLL_MS = 10_000;
 const MAX_SOURCE_TASKS = 8;
+const MOBILE_PROFILE_OPTIONS = ["android_apk", "wechat_miniapp"] as const;
 
 // fmtDuration renders a run duration in seconds as a compact human string.
 function fmtDuration(sec: number): string {
@@ -296,6 +298,7 @@ export default function TasksPage() {
   // The sidebar's company switcher: the server returns only the tasks scoped to it.
   const companyId = useActiveCompanyID();
   const [activeTab, setActiveTab] = useQueryState("tab", "current", ["current", "archived"]);
+  const [mobileProfile, setMobileProfile] = useQueryState("mobile", "", MOBILE_PROFILE_OPTIONS);
   const [state, dispatch] = React.useReducer(tasksPageReducer, undefined, () =>
     initTasksPageState(Math.floor(Date.now() / 1000)),
   );
@@ -922,6 +925,8 @@ export default function TasksPage() {
                 categories={categories}
                 onCreated={refreshCategoriesAndTasks}
                 onCategoriesChanged={refreshCategoriesAndTasks}
+                mobileProfile={mobileProfile}
+                setMobileProfile={setMobileProfile}
               />
             </div>
 
@@ -3174,11 +3179,15 @@ function CreateTaskSheet({
   categories,
   onCreated,
   onCategoriesChanged,
+  mobileProfile,
+  setMobileProfile,
 }: {
   tasks: Task[];
   categories: TaskCategory[];
   onCreated: () => void;
   onCategoriesChanged: () => void;
+  mobileProfile: string;
+  setMobileProfile: React.Dispatch<React.SetStateAction<string>>;
 }) {
   const [state, dispatch] = React.useReducer(createTaskSheetReducer, initialCreateTaskSheetState);
   const { open, form } = state;
@@ -3205,6 +3214,7 @@ function CreateTaskSheet({
   } = form;
   const { profiles, companies } = state.options;
   const { pending: creating } = state.requests.create;
+  const mobileCapability = mobileAnalysisCapability(coverageProfile);
   // Method 1, file upload: files are staged under drafts/<draftId>/uploads/ before the task is created, and their absolute paths are appended to the description.
   const { pending: uploading } = state.requests.upload;
   const { count: uploadCount } = state.upload;
@@ -3213,6 +3223,12 @@ function CreateTaskSheet({
   const sheetContentRef = React.useRef<HTMLDivElement>(null);
   // Template controls unmount with the sheet content; keep their drafts here.
   const templateDrafts = React.useRef<TaskTemplateDrafts>({ newDraft: null, seedDraft: null });
+
+  React.useEffect(() => {
+    if (!MOBILE_PROFILE_OPTIONS.includes(mobileProfile as (typeof MOBILE_PROFILE_OPTIONS)[number])) return;
+    dispatch({ type: "mobileProfileSelected", profile: mobileProfile as "android_apk" | "wechat_miniapp" });
+    setMobileProfile("");
+  }, [mobileProfile, setMobileProfile]);
 
   // load LLM profiles once for the create-task profile picker.
   React.useEffect(() => {
@@ -3664,12 +3680,25 @@ function CreateTaskSheet({
                       <NativeSelectOption value="auth_access">{t("Auth & Access")}</NativeSelectOption>
                       <NativeSelectOption value="recon_surface">{t("Recon Surface")}</NativeSelectOption>
                       <NativeSelectOption value="android_apk">{t("Android APK")}</NativeSelectOption>
+                      <NativeSelectOption value="wechat_miniapp">{t("WeChat Mini Program")}</NativeSelectOption>
                     </NativeSelect>
                     <p className="text-muted-foreground text-xs">
                       {t("Risk classes: {classes}", {
                         classes: COVERAGE_PROFILES[coverageProfile].riskClasses.join(", "),
                       })}
                     </p>
+                    {mobileCapability?.dynamic && (
+                      <p className="text-muted-foreground text-xs">
+                        {t("This profile supports static analysis and Android runtime checks with ADB and Frida.")}
+                      </p>
+                    )}
+                    {mobileCapability && !mobileCapability.dynamic && (
+                      <p className="text-muted-foreground text-xs">
+                        {t(
+                          "This profile is static-only. Runtime device sessions are unavailable for WeChat Mini Programs.",
+                        )}
+                      </p>
+                    )}
                   </div>
                 )}
                 <div className="grid gap-2">
@@ -3696,7 +3725,7 @@ function CreateTaskSheet({
                   </p>
                   {targetGateMode === "off" &&
                     interceptRules.some((r) => r.enabled && r.action !== "allow" && r.pattern.trim() !== "") && (
-                      <p className="text-xs text-amber-600 dark:text-amber-400">
+                      <p className="text-amber-600 text-xs dark:text-amber-400">
                         {t(
                           "The gate is off and this task has block rules: they will be stored but never evaluated for network targets.",
                         )}
